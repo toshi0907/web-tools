@@ -14,7 +14,8 @@
 │   ├── style.css        # 共通スタイル
 │   ├── filename.js       # 共通のタイムスタンプ付きファイル名生成処理
 │   ├── import-export.js  # 共通のJSONエクスポート・インポート処理
-│   └── register-sw.js    # 共通のService Worker登録処理
+│   ├── register-sw.js    # 共通のService Worker登録処理
+│   └── storage.js        # 共通のlocalStorage保存処理（保存失敗時のアラート表示）
 ├── apps/
 │   ├── _template/               # 新しいアプリを作る際のひな形
 │   ├── favicon-generator/         # favicon作成ツール

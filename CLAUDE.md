@@ -40,6 +40,7 @@ python3 -m http.server 8000
 
 アプリが `localStorage` や `IndexedDB` などブラウザ側にユーザーデータ（登録した設定、入力内容、履歴など）を保存する場合は、そのデータのエクスポート・インポート機能を必ず実装すること。ブラウザやデバイスを変えたとき、あるいはキャッシュ削除などで保存内容が失われたときに、ユーザーが手元のファイルから復元できるようにするため。
 
+- `localStorage` へのJSON保存は直接 `setItem` を try/catch で囲まず、`<script src="../../assets/storage.js"></script>` を読み込んで `StorageHelper.save(key, data, { label, hint })` を使う（失敗時は統一文言でアラートし `false` を返す。`label` は「◯◯の保存に失敗しました」の◯◯、`hint` は任意の補足）。
 - エクスポート: 保存しているデータをJSON等の形式でファイルとしてダウンロードできるボタンを用意する。
 - インポート: エクスポートしたファイルを選択して読み込み、既存データへの「追加」または「置き換え」を選べるようにする。
 - データがJSONでそのまま表現できる場合は、共通スクリプト `assets/import-export.js` の `ImportExport.exportJson(data, filename)` / `ImportExport.importJson({ onImport, onError })` を利用する（ファイル名の生成には `ImportExport.timestampedFilename(prefix)` が使える。内部では `assets/filename.js` の `Filename.timestamped(prefix, ext)` に委譲しているため、`timestampedFilename` を使うアプリは `filename.js` を `import-export.js` より先に読み込む）。アプリの `index.html` で `<script src="../../assets/filename.js"></script>` `<script src="../../assets/import-export.js"></script>` の順で読み込んでから使用する。実装例として `apps/regex-replacer/` や `apps/home-dashboard/` を参照。JSON以外（ZIP/PDFなど）のダウンロードでタイムスタンプ付きファイル名だけ必要な場合は `assets/filename.js` の `Filename.timestamped(prefix, ext)` / `Filename.timestamp()` を単独で使う（実装例: `apps/image-resize-zip/`, `apps/photo-to-pdf/`）。

@@ -401,6 +401,7 @@
 </div>
 
 <script src="../../assets/register-sw.js"></script>
+<script src="../../assets/storage.js"></script>
 <script>
   const STORAGE_KEY = 'webtools-calculator-history';
   const MAX_HISTORY = 50;
@@ -795,11 +796,7 @@
   }
 
   function saveHistory(items) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    } catch (e) {
-      alert('履歴の保存に失敗しました。ブラウザの保存容量が不足している可能性があります。');
-    }
+    StorageHelper.save(STORAGE_KEY, items, { label: '履歴' });
   }
 
   function addHistory(expr, result, usedVars) {
@@ -895,11 +892,7 @@
   }
 
   function saveVariables() {
-    try {
-      localStorage.setItem(VARS_STORAGE_KEY, JSON.stringify(variables));
-    } catch (e) {
-      alert('変数の保存に失敗しました。ブラウザの保存容量が不足している可能性があります。');
-    }
+    StorageHelper.save(VARS_STORAGE_KEY, variables, { label: '変数' });
   }
 
   function renderVariables() {

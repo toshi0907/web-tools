@@ -297,6 +297,7 @@
 </div>
 
 <script src="../../assets/register-sw.js"></script>
+<script src="../../assets/storage.js"></script>
 <script>
   const STORAGE_KEY = 'webtools-photo-memos';
 
@@ -546,11 +547,7 @@
   }
 
   function saveMemos(memos) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(memos));
-    } catch (e) {
-      alert('写真メモの保存に失敗しました。ブラウザの保存容量が不足している可能性があります。');
-    }
+    StorageHelper.save(STORAGE_KEY, memos, { label: '写真メモ' });
   }
 
   function formatDate(ts) {

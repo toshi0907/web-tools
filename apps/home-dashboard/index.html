@@ -425,6 +425,7 @@
 
 <script src="../../assets/filename.js"></script>
 <script src="../../assets/import-export.js"></script>
+<script src="../../assets/storage.js"></script>
 <script>
 (function () {
   const STORAGE_KEY = 'home-dashboard-data';
@@ -525,11 +526,10 @@
   }
 
   function saveData() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    } catch (e) {
-      alert('データの保存に失敗しました（ブラウザのストレージが利用できないか、容量が上限に達している可能性があります）。画像メモを減らすかエクスポートしてバックアップを取ってください。');
-    }
+    StorageHelper.save(STORAGE_KEY, data, {
+      label: 'データ',
+      hint: '画像メモを減らすかエクスポートしてバックアップを取ってください。'
+    });
   }
 
   function isValidBookmarkUrl(url) {
