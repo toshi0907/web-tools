@@ -206,11 +206,7 @@
   <p class="status" id="status" role="status" aria-live="polite"></p>
 </div>
 
-<script>
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
-}
-</script>
+<script src="../../assets/register-sw.js"></script>
 <script>
   const fileInput = document.getElementById('file-input');
   const fileInputOther = document.getElementById('file-input-other');

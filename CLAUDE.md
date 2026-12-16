@@ -59,6 +59,7 @@ python3 -m http.server 8000
 
 - 作業でmainに変更を入れた（PRをマージした）ら、mainのワークフロー（Deploy to GitHub Pages）が成功するまで確認する。失敗したら原因を調べて修正し、成功するまで対応する。
 - このワークフローはmainへのpush時のみ動くため、PR上のチェックが通ってもmainで失敗しうる。確認: `gh api "repos/toshi0907/web-tools/actions/runs?branch=main&per_page=1"`
+- build（アップロード）とdeploy（デプロイ）の2ジョブ構成。deployのみがGitHub側の一時エラーで失敗した場合は `gh api -X POST repos/toshi0907/web-tools/actions/runs/<run_id>/rerun-failed-jobs` でdeployだけ再実行する。
 
 ## README.mdの更新
 
@@ -77,7 +78,7 @@ README.md はこのリポジトリの唯一のドキュメントであり、実�
 - `manifest.json` — アプリ名・アイコン・`display: "standalone"` などを定義。`start_url`/`scope` はいずれもそのアプリのディレクトリ内に閉じる。
 - `icon.svg` — ブランドカラー（`#3457d5`）の角丸背景に白文字1文字を配置しただけのシンプルなベクターアイコン。192x192/512x512として`manifest.json`から参照される。
 - `sw.js` — キャッシュは行わない最小限のService Worker。Chromeのインストール要件を満たすためだけに登録している。
-- 各 `index.html` の `<head>` に `<link rel="manifest">` と `<link rel="icon">`、`<meta name="theme-color">` を、`<body>` 内に `sw.js` を登録する小さな `<script>` を追加している。
+- 各 `index.html` の `<head>` に `<link rel="manifest">` と `<link rel="icon">`、`<meta name="theme-color">` を、`<body>` 末尾に `sw.js` を登録する共通スクリプト `<script src="../../assets/register-sw.js"></script>` を読み込んでいる。
 
 ## myskillsスキルの利用について
 
