@@ -13,7 +13,8 @@
 ├── assets/
 │   ├── style.css        # 共通スタイル
 │   ├── filename.js       # 共通のタイムスタンプ付きファイル名生成処理
-│   └── import-export.js  # 共通のJSONエクスポート・インポート処理
+│   ├── import-export.js  # 共通のJSONエクスポート・インポート処理
+│   └── register-sw.js    # 共通のService Worker登録処理
 ├── apps/
 │   ├── _template/               # 新しいアプリを作る際のひな形
 │   ├── favicon-generator/         # favicon作成ツール
@@ -231,7 +232,7 @@ CSV形式のテキストを貼り付けて、PlantUMLのタイミング図の構
 
 ## Chromeへのインストールについて
 
-各アプリはPWAとして、Chromeのアドレスバーからアプリ単体をインストールできます（トップページはインストール対象外）。各アプリディレクトリの `manifest.json` / `icon.svg` / `sw.js` がその設定です。オフラインキャッシュは行わず、インストールを可能にするための最小限の構成です。
+各アプリはPWAとして、Chromeのアドレスバーからアプリ単体をインストールできます（トップページはインストール対象外）。各アプリディレクトリの `manifest.json` / `icon.svg` / `sw.js` がその設定で、`sw.js` の登録は共通スクリプト `assets/register-sw.js` で行います。オフラインキャッシュは行わず、インストールを可能にするための最小限の構成です。
 
 ## GitHub Pagesの設定
 
