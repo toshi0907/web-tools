@@ -52,7 +52,12 @@ python3 -m http.server 8000
 3. `apps.json` に対応するエントリ（`name`, `path`, `description`）を追加し、ランディングページに表示されるようにする。
 4. `manifest.json` の `name`/`short_name` と `icon.svg` 内の1文字を新しいアプリに合わせて書き換える（Chromeへのインストール時に使われる名前とアイコンになる）。
 5. `README.md` の「構成」のディレクトリツリーと「アプリ一覧」に、追加したアプリの説明を追記する（後述の「README.mdの更新」を参照）。
-6. `main` にpushすると GitHub Actions が自動でデプロイする。
+6. `main` にpushすると GitHub Actions が自動でデプロイする（後述の「mainのCI確認」に従い成功まで確認する）。
+
+## mainのCI確認
+
+- 作業でmainに変更を入れた（PRをマージした）ら、mainのワークフロー（Deploy to GitHub Pages）が成功するまで確認する。失敗したら原因を調べて修正し、成功するまで対応する。
+- このワークフローはmainへのpush時のみ動くため、PR上のチェックが通ってもmainで失敗しうる。確認: `gh api "repos/toshi0907/web-tools/actions/runs?branch=main&per_page=1"`
 
 ## README.mdの更新
 
