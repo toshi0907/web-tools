@@ -24,7 +24,7 @@ python3 -m http.server 8000
 - 各アプリディレクトリには `index.html` に加えて `manifest.json` / `icon.svg` / `sw.js` を置き、そのアプリ単体をChromeに「インストール」できるようにしている（詳細は後述）。
 - `apps/_template/` — 新しいアプリを作る際にコピーするひな形。共通スタイルシートと戻るリンク、Chromeインストール対応用の `manifest.json`/`icon.svg`/`sw.js` が既に組み込まれている。
 - `assets/style.css` — ランディングページと全アプリで使う共通スタイル（`.page`, `.page-header`, `.back-link`、ランディングページ用の `.app-grid`/`.app-card` など）。
-- `.github/workflows/deploy-pages.yml` — `main` へのpushのたびに、リポジトリルート全体をPagesのアーティファクトとしてデプロイする。成功させるには、リポジトリ設定（Settings > Pages）で Source を "GitHub Actions" にしておく必要がある。ワークフローの `GITHUB_TOKEN` にはリポジトリ管理者権限がないため、この設定をワークフロー側から自動で行うことはできない。
+- `.github/workflows/deploy-pages.yml` — `main` へのpushのたびに、リポジトリルート全体（submodule未取得でsymlinkがリンク切れになる `.claude`・`.myskills` は除外）をPagesのアーティファクトとしてデプロイする。成功させるには、リポジトリ設定（Settings > Pages）で Source を "GitHub Actions" にしておく必要がある。ワークフローの `GITHUB_TOKEN` にはリポジトリ管理者権限がないため、この設定をワークフロー側から自動で行うことはできない。
 
 ## ページの横幅
 
