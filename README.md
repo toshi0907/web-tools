@@ -238,4 +238,5 @@ CSV形式のテキストを貼り付けて、PlantUMLのタイミング図の構
 
 リポジトリの Settings > Pages で、Source を "GitHub Actions" に設定してください。
 `.github/workflows/deploy-pages.yml` が `main` ブランチへのpushをトリガーに
-自動でビルド・デプロイを行います。
+自動でビルド・デプロイを行います（アーティファクトのアップロードを行う `build` ジョブと、
+Pagesへのデプロイを行う `deploy` ジョブの2段構成）。

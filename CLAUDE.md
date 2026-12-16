@@ -58,6 +58,7 @@ python3 -m http.server 8000
 
 - 作業でmainに変更を入れた（PRをマージした）ら、mainのワークフロー（Deploy to GitHub Pages）が成功するまで確認する。失敗したら原因を調べて修正し、成功するまで対応する。
 - このワークフローはmainへのpush時のみ動くため、PR上のチェックが通ってもmainで失敗しうる。確認: `gh api "repos/toshi0907/web-tools/actions/runs?branch=main&per_page=1"`
+- build（アップロード）とdeploy（デプロイ）の2ジョブ構成。deployのみがGitHub側の一時エラーで失敗した場合は `gh api -X POST repos/toshi0907/web-tools/actions/runs/<run_id>/rerun-failed-jobs` でdeployだけ再実行する。
 
 ## README.mdの更新
 

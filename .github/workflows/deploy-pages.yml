@@ -15,10 +15,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  # アップロードとデプロイを別ジョブに分けている。デプロイだけが失敗した場合に
+  # 「Re-run failed jobs」で deploy ジョブのみ再実行でき、同名アーティファクトが
+  # 重複して再実行が失敗し続ける事態を避けるため。
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -36,6 +36,14 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: .
+
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
