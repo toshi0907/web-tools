@@ -229,6 +229,7 @@ Idle,Run,Run,Wait,Idle
       <button type="button" id="server-btn">PlantUMLサーバで表示</button>
       <span class="copied" id="copied" hidden>コピーしました</span>
     </div>
+    <p class="hint" id="server-link" style="margin-top:0.6rem" hidden></p>
     <p class="hint" style="margin-top:0.6rem">「PlantUMLサーバで表示」は、生成した構文を公開のPlantUMLサーバ（plantuml.com）に送って新しいタブで描画します。</p>
   </div>
 </div>
@@ -258,21 +259,37 @@ Idle,Run,Run,Wait,Idle
   let parsed = { times: [], series: [] };
 
   // ---- CSV解析 ----
-  function parseCsvLine(line, delim) {
-    const cells = [];
+  // 引用符内の改行にも対応するため、テキスト全体を1文字ずつ解析する。
+  // 戻り値: [{ cells: [...], line: 元テキストでの開始行番号(1始まり) }]（空行は除外）
+  function parseCsv(text) {
+    const firstLine = text.split(/\r?\n/).find((l) => l.trim() !== '') || '';
+    const delim = firstLine.includes('\t') ? '\t' : ',';
+    const rows = [];
+    let cells = [];
     let cur = '';
     let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
+    let line = 1;
+    let rowLine = 1;
+
+    function endRow() {
+      cells.push(cur.trim());
+      if (cells.some((c) => c !== '')) rows.push({ cells, line: rowLine });
+      cells = [];
+      cur = '';
+    }
+
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
       if (inQuotes) {
         if (ch === '"') {
-          if (line[i + 1] === '"') {
+          if (text[i + 1] === '"') {
             cur += '"';
             i++;
           } else {
             inQuotes = false;
           }
         } else {
+          if (ch === '\n') line++;
           cur += ch;
         }
       } else if (ch === '"' && cur.trim() === '') {
@@ -281,19 +298,17 @@ Idle,Run,Run,Wait,Idle
       } else if (ch === delim) {
         cells.push(cur.trim());
         cur = '';
+      } else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        endRow();
+        line++;
+        rowLine = line;
       } else {
         cur += ch;
       }
     }
-    cells.push(cur.trim());
-    return cells;
-  }
-
-  function parseCsv(text) {
-    const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '');
-    if (lines.length === 0) return [];
-    const delim = lines[0].includes('\t') ? '\t' : ',';
-    return lines.map((l) => parseCsvLine(l, delim));
+    endRow();
+    return rows;
   }
 
   function isNumeric(s) {
@@ -319,7 +334,7 @@ Idle,Run,Run,Wait,Idle
 
   // ---- PlantUML生成 ----
   function quote(s) {
-    return '"' + s.replace(/"/g, "'") + '"';
+    return '"' + s.replace(/"/g, "'").replace(/\s*[\r\n]+\s*/g, ' ') + '"';
   }
 
   function formatValue(type, value) {
@@ -332,7 +347,7 @@ Idle,Run,Run,Wait,Idle
     if (type === 'analog') {
       return isNumeric(value) ? String(Number(value)) : null;
     }
-    return /^[A-Za-z0-9_.\-+]+$/.test(value) ? value : quote(value);
+    return /^[A-Za-z0-9_.]+$/.test(value) ? value : quote(value);
   }
 
   function generate() {
@@ -490,23 +505,27 @@ Idle,Run,Run,Wait,Idle
     parsed = { times: [], series: [] };
 
     if (rows.length > 0) {
-      const times = rows[0];
+      const times = rows[0].cells;
       while (times.length > 0 && times[times.length - 1] === '') times.pop();
-      const badTimes = times.filter((t) => !isNumeric(t));
-      if (badTimes.length > 0) {
-        parseErrors.push('1行目（時刻）に数値でない値があります: ' + badTimes.slice(0, 5).join(', '));
+      // PlantUMLの @ 行は指数表記を受け付けないため、時刻は通常の10進表記のみ許可する
+      const badCols = [];
+      times.forEach((t, k) => {
+        if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)) badCols.push((k + 1) + '列目' + (t === '' ? '（空欄）' : '「' + t + '」'));
+      });
+      if (badCols.length > 0) {
+        parseErrors.push('時刻の行（' + rows[0].line + '行目）に数値でない値があります: ' + badCols.slice(0, 5).join(', ') + (badCols.length > 5 ? ' ほか' : ''));
       } else {
-        parsed.times = times.map((t) => String(Number(t)));
+        parsed.times = times.map((t) => t.replace(/^\+/, ''));
         for (let k = 1; k < times.length; k++) {
           if (Number(times[k]) <= Number(times[k - 1])) {
             parseWarnings.push('時刻が昇順になっていません（' + times[k - 1] + ' → ' + times[k] + '）。');
             break;
           }
         }
-        parsed.series = rows.slice(1).map((r, idx) => {
-          const vals = r.slice(0, times.length);
-          if (r.slice(times.length).some((v) => v !== '')) {
-            parseWarnings.push((idx + 2) + '行目の値が時刻の数より多いため、超過分は無視しました。');
+        parsed.series = rows.slice(1).map((r) => {
+          const vals = r.cells.slice(0, times.length);
+          if (r.cells.slice(times.length).some((v) => v !== '')) {
+            parseWarnings.push(r.line + '行目の値が時刻の数より多いため、超過分は無視しました。');
           }
           return vals;
         });
@@ -596,20 +615,32 @@ Idle,Run,Run,Wait,Idle
     onCsvChange();
   });
 
-  csvInput.addEventListener('input', onCsvChange);
+  // テキスト全体を置き換える貼り付けや、全削除で空になった場合は、別データとみなして系列設定をリセットする
+  let replaceAll = false;
+  csvInput.addEventListener('paste', () => {
+    replaceAll = csvInput.value === '' ||
+      (csvInput.selectionStart === 0 && csvInput.selectionEnd === csvInput.value.length);
+  });
+  csvInput.addEventListener('input', () => {
+    if (replaceAll || csvInput.value.trim() === '') seriesSettings = [];
+    replaceAll = false;
+    onCsvChange();
+  });
   [optTitle, optChangesOnly, optCompact, optHideAxis].forEach((el) => {
     el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', refreshOutput);
   });
 
   document.getElementById('copy-btn').addEventListener('click', async () => {
+    let ok = true;
     try {
       await navigator.clipboard.writeText(output.value);
     } catch (e) {
       output.select();
-      document.execCommand('copy');
+      ok = document.execCommand('copy');
     }
+    copiedEl.textContent = ok ? 'コピーしました' : 'コピーできませんでした。出力欄を選択して手動でコピーしてください';
     copiedEl.hidden = false;
-    setTimeout(() => { copiedEl.hidden = true; }, 1500);
+    setTimeout(() => { copiedEl.hidden = true; }, ok ? 1500 : 4000);
   });
 
   document.getElementById('download-btn').addEventListener('click', () => {
@@ -623,20 +654,47 @@ Idle,Run,Run,Wait,Idle
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
 
+  const serverLinkEl = document.getElementById('server-link');
+  // 公開サーバ・ブラウザが扱えるURL長の目安
+  const MAX_URL_LENGTH = 8000;
+
   document.getElementById('server-btn').addEventListener('click', async () => {
-    // ポップアップブロック回避のため先にタブを開いてからURLを設定する
+    serverLinkEl.hidden = true;
+    serverLinkEl.innerHTML = '';
+    // ポップアップブロック回避のため、ユーザー操作の直後にタブを開いてからURLを設定する
     const win = window.open('', '_blank');
+    if (win) win.opener = null;
     try {
       const encoded = await plantumlEncode(output.value);
       const url = 'https://www.plantuml.com/plantuml/uml/' + encoded;
+      if (url.length > MAX_URL_LENGTH) {
+        if (win) win.close();
+        serverLinkEl.textContent = '生成した構文が大きすぎるため（URL ' + url.length + ' 文字）、PlantUMLサーバで表示できない可能性があります。コピーまたはダウンロードしてご利用ください。';
+        const a = document.createElement('a');
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = 'それでも開く';
+        serverLinkEl.append(' ', a);
+        serverLinkEl.hidden = false;
+        return;
+      }
       if (win) {
         win.location.href = url;
       } else {
-        window.open(url, '_blank');
+        serverLinkEl.textContent = 'ポップアップがブロックされました。こちらのリンクから開いてください: ';
+        const a = document.createElement('a');
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = 'PlantUMLサーバで表示';
+        serverLinkEl.appendChild(a);
+        serverLinkEl.hidden = false;
       }
     } catch (e) {
       if (win) win.close();
-      alert('エンコードに失敗しました: ' + e.message);
+      serverLinkEl.textContent = 'エンコードに失敗しました: ' + e.message;
+      serverLinkEl.hidden = false;
     }
   });
 
