@@ -23,6 +23,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      # .claude/skills/ には未取得のsubmodule(.myskills)を指すsymlinkがあり、
+      # upload-pages-artifact の tar --dereference がリンク切れで失敗するため、
+      # 公開不要な Claude Code 用ファイルをアーティファクト作成前に除外する
+      - name: Remove non-site files
+        run: rm -rf .claude .myskills
       - name: Setup Pages
         uses: actions/configure-pages@v5
         with:
