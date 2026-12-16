@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSV→PlantUMLタイミング図 - web-tools</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#3457d5">
+<style>
+  h2 {
+    font-size: 1.1rem;
+    margin: 2rem 0 0.8rem;
+  }
+
+  .card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.2rem;
+  }
+
+  button {
+    font-family: inherit;
+    font-size: 0.9rem;
+    padding: 0.5rem 1rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--card-bg);
+    color: var(--fg);
+    cursor: pointer;
+  }
+
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  button:hover {
+    border-color: var(--accent);
+  }
+
+  button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  input[type="text"],
+  select {
+    padding: 0.4rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: inherit;
+    font-size: 0.9rem;
+  }
+
+  textarea {
+    width: 100%;
+    min-height: 9rem;
+    padding: 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.85rem;
+    resize: vertical;
+  }
+
+  textarea#output {
+    min-height: 14rem;
+  }
+
+  .hint {
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin: 0 0 0.6rem;
+  }
+
+  .hint code,
+  .hint pre {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  .hint pre {
+    margin: 0.4rem 0 0;
+    padding: 0.5rem 0.7rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow-x: auto;
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: center;
+    margin-top: 0.8rem;
+  }
+
+  .messages {
+    margin-top: 0.8rem;
+    font-size: 0.85rem;
+  }
+
+  .messages .error {
+    color: #d64545;
+  }
+
+  .messages .warn {
+    color: #c27c0e;
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+  }
+
+  table.series {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
+
+  table.series th,
+  table.series td {
+    border-bottom: 1px solid var(--border);
+    padding: 0.45rem 0.5rem;
+    text-align: left;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  table.series th {
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 0.8rem;
+  }
+
+  table.series td.values {
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8rem;
+    max-width: 24rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  table.series tr.disabled td:not(:first-child) {
+    opacity: 0.45;
+  }
+
+  table.series input[type="text"] {
+    width: 12rem;
+  }
+
+  .options label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.9rem;
+  }
+
+  .copied {
+    color: var(--accent);
+    font-size: 0.85rem;
+  }
+
+  .empty-state {
+    margin: 0;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <a class="back-link" href="../../index.html">&larr; アプリ一覧に戻る</a>
+  <header class="page-header">
+    <h1>CSV→PlantUMLタイミング図</h1>
+    <p>CSV形式のテキストを貼り付けると、PlantUMLのタイミング図の構文を生成します。</p>
+  </header>
+
+  <h2>1. CSVを貼り付け</h2>
+  <div class="card">
+    <div class="hint">
+      1行目に時刻（数値）、2行目以降に1行1系列で各時刻の値を並べます。区切りはカンマまたはタブ（Excel等からの貼り付け）に対応。空欄のセルは「値の変化なし」として扱います。
+      <pre>0,100,200,300,400
+0,1,0,1,0
+Idle,Run,Run,Wait,Idle
+10,25,25,40,10</pre>
+    </div>
+    <textarea id="csv-input" spellcheck="false" placeholder="0,100,200,300&#10;0,1,0,1&#10;Idle,Run,Run,Wait"></textarea>
+    <div class="row">
+      <button type="button" id="sample-btn">サンプルを入力</button>
+      <button type="button" id="clear-btn">クリア</button>
+    </div>
+    <div class="messages" id="messages"></div>
+  </div>
+
+  <h2>2. 系列の設定</h2>
+  <div class="card">
+    <p class="hint">系列ごとに出力の有効/無効・系列名・信号の種類を指定します。種類は値から自動判定されますが、変更も可能です。</p>
+    <div class="table-wrap" id="series-area">
+      <p class="empty-state">CSVを貼り付けると系列が表示されます。</p>
+    </div>
+  </div>
+
+  <h2>3. 出力オプション</h2>
+  <div class="card options">
+    <div class="row" style="margin-top:0">
+      <label>タイトル <input type="text" id="opt-title" placeholder="（なし）"></label>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="opt-changes-only" checked> 値が変化した時刻のみ出力する</label>
+      <label><input type="checkbox" id="opt-compact"> コンパクト表示（mode compact）</label>
+      <label><input type="checkbox" id="opt-hide-axis"> 時間軸を非表示（hide time-axis）</label>
+    </div>
+  </div>
+
+  <h2>4. PlantUML</h2>
+  <div class="card">
+    <textarea id="output" readonly spellcheck="false"></textarea>
+    <div class="row">
+      <button type="button" class="primary" id="copy-btn">コピー</button>
+      <button type="button" id="download-btn">.pumlでダウンロード</button>
+      <button type="button" id="server-btn">PlantUMLサーバで表示</button>
+      <span class="copied" id="copied" hidden>コピーしました</span>
+    </div>
+    <p class="hint" style="margin-top:0.6rem">「PlantUMLサーバで表示」は、生成した構文を公開のPlantUMLサーバ（plantuml.com）に送って新しいタブで描画します。</p>
+  </div>
+</div>
+
+<script src="../../assets/filename.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  const TYPES = ['robust', 'concise', 'binary', 'analog'];
+  const HIGH_VALUES = ['1', 'high', 'h', 'true', 'on'];
+  const LOW_VALUES = ['0', 'low', 'l', 'false', 'off'];
+
+  const csvInput = document.getElementById('csv-input');
+  const messagesEl = document.getElementById('messages');
+  const seriesArea = document.getElementById('series-area');
+  const output = document.getElementById('output');
+  const optTitle = document.getElementById('opt-title');
+  const optChangesOnly = document.getElementById('opt-changes-only');
+  const optCompact = document.getElementById('opt-compact');
+  const optHideAxis = document.getElementById('opt-hide-axis');
+  const copiedEl = document.getElementById('copied');
+
+  // 系列ごとのUI設定（行番号をキーに保持し、CSVを編集しても名前などを維持する）
+  // { enabled, name, type, typeAuto }
+  let seriesSettings = [];
+  let parsed = { times: [], series: [] };
+
+  // ---- CSV解析 ----
+  function parseCsvLine(line, delim) {
+    const cells = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          cur += ch;
+        }
+      } else if (ch === '"' && cur.trim() === '') {
+        inQuotes = true;
+        cur = '';
+      } else if (ch === delim) {
+        cells.push(cur.trim());
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    cells.push(cur.trim());
+    return cells;
+  }
+
+  function parseCsv(text) {
+    const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '');
+    if (lines.length === 0) return [];
+    const delim = lines[0].includes('\t') ? '\t' : ',';
+    return lines.map((l) => parseCsvLine(l, delim));
+  }
+
+  function isNumeric(s) {
+    return s !== '' && /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(s);
+  }
+
+  function detectType(values) {
+    const vals = values.filter((v) => v !== '');
+    if (vals.length === 0) return 'robust';
+    const lower = vals.map((v) => v.toLowerCase());
+    if (lower.every((v) => HIGH_VALUES.includes(v) || LOW_VALUES.includes(v))) {
+      return 'binary';
+    }
+    if (vals.every(isNumeric)) {
+      const distinct = new Set(vals.map(Number));
+      if (distinct.size > 2 && vals.some((v) => !Number.isInteger(Number(v)))) {
+        return 'analog';
+      }
+      return 'concise';
+    }
+    return new Set(vals).size <= 6 ? 'robust' : 'concise';
+  }
+
+  // ---- PlantUML生成 ----
+  function quote(s) {
+    return '"' + s.replace(/"/g, "'") + '"';
+  }
+
+  function formatValue(type, value) {
+    if (type === 'binary') {
+      const v = value.toLowerCase();
+      if (HIGH_VALUES.includes(v)) return 'high';
+      if (LOW_VALUES.includes(v)) return 'low';
+      return null;
+    }
+    if (type === 'analog') {
+      return isNumeric(value) ? String(Number(value)) : null;
+    }
+    return /^[A-Za-z0-9_.\-+]+$/.test(value) ? value : quote(value);
+  }
+
+  function generate() {
+    const lines = ['@startuml'];
+    const warnings = [];
+    const title = optTitle.value.trim();
+    if (title) lines.push('title ' + title);
+    if (optCompact.checked) lines.push('mode compact');
+    if (optHideAxis.checked) lines.push('hide time-axis');
+
+    const active = parsed.series
+      .map((values, i) => ({ values, i, setting: seriesSettings[i] }))
+      .filter((s) => s.setting.enabled);
+
+    if (parsed.times.length === 0 || active.length === 0) {
+      output.value = '';
+      return warnings;
+    }
+
+    lines.push('');
+    active.forEach((s) => {
+      const name = s.setting.name.trim() || ('S' + (s.i + 1));
+      lines.push(s.setting.type + ' ' + quote(name) + ' as S' + (s.i + 1));
+    });
+
+    const prev = {};
+    parsed.times.forEach((time, t) => {
+      const stmts = [];
+      active.forEach((s) => {
+        const raw = s.values[t] === undefined ? '' : s.values[t];
+        if (raw === '') return;
+        const formatted = formatValue(s.setting.type, raw);
+        if (formatted === null) {
+          warnings.push('系列「' + (s.setting.name || 'S' + (s.i + 1)) + '」の値「' + raw + '」(時刻 ' + time + ') は種類 ' + s.setting.type + ' では出力できないため省略しました。');
+          return;
+        }
+        if (optChangesOnly.checked && prev[s.i] === formatted) return;
+        prev[s.i] = formatted;
+        stmts.push('S' + (s.i + 1) + ' is ' + formatted);
+      });
+      if (stmts.length > 0) {
+        lines.push('');
+        lines.push('@' + time);
+        lines.push(...stmts);
+      }
+    });
+
+    lines.push('@enduml');
+    output.value = lines.join('\n') + '\n';
+    return warnings;
+  }
+
+  // ---- 画面更新 ----
+  function showMessages(errors, warnings) {
+    messagesEl.innerHTML = '';
+    errors.forEach((m) => {
+      const p = document.createElement('div');
+      p.className = 'error';
+      p.textContent = m;
+      messagesEl.appendChild(p);
+    });
+    warnings.slice(0, 20).forEach((m) => {
+      const p = document.createElement('div');
+      p.className = 'warn';
+      p.textContent = m;
+      messagesEl.appendChild(p);
+    });
+    if (warnings.length > 20) {
+      const p = document.createElement('div');
+      p.className = 'warn';
+      p.textContent = '…ほか ' + (warnings.length - 20) + ' 件の警告';
+      messagesEl.appendChild(p);
+    }
+  }
+
+  function renderSeriesTable() {
+    seriesArea.innerHTML = '';
+    if (parsed.series.length === 0) {
+      const p = document.createElement('p');
+      p.className = 'empty-state';
+      p.textContent = 'CSVを貼り付けると系列が表示されます。';
+      seriesArea.appendChild(p);
+      return;
+    }
+    const table = document.createElement('table');
+    table.className = 'series';
+    table.innerHTML = '<thead><tr><th>有効</th><th>#</th><th>系列名</th><th>種類</th><th>値</th></tr></thead>';
+    const tbody = document.createElement('tbody');
+
+    parsed.series.forEach((values, i) => {
+      const st = seriesSettings[i];
+      const tr = document.createElement('tr');
+      if (!st.enabled) tr.classList.add('disabled');
+
+      const tdEnabled = document.createElement('td');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = st.enabled;
+      cb.addEventListener('change', () => {
+        st.enabled = cb.checked;
+        tr.classList.toggle('disabled', !st.enabled);
+        refreshOutput();
+      });
+      tdEnabled.appendChild(cb);
+
+      const tdNo = document.createElement('td');
+      tdNo.textContent = String(i + 1);
+
+      const tdName = document.createElement('td');
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.value = st.name;
+      nameInput.placeholder = 'S' + (i + 1);
+      nameInput.addEventListener('input', () => {
+        st.name = nameInput.value;
+        refreshOutput();
+      });
+      tdName.appendChild(nameInput);
+
+      const tdType = document.createElement('td');
+      const sel = document.createElement('select');
+      TYPES.forEach((t) => {
+        const opt = document.createElement('option');
+        opt.value = t;
+        opt.textContent = t;
+        sel.appendChild(opt);
+      });
+      sel.value = st.type;
+      sel.addEventListener('change', () => {
+        st.type = sel.value;
+        st.typeAuto = false;
+        refreshOutput();
+      });
+      tdType.appendChild(sel);
+
+      const tdValues = document.createElement('td');
+      tdValues.className = 'values';
+      tdValues.textContent = values.join(', ');
+      tdValues.title = values.join(', ');
+
+      tr.append(tdEnabled, tdNo, tdName, tdType, tdValues);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    seriesArea.appendChild(table);
+  }
+
+  let parseErrors = [];
+  let parseWarnings = [];
+
+  function onCsvChange() {
+    const rows = parseCsv(csvInput.value);
+    parseErrors = [];
+    parseWarnings = [];
+    parsed = { times: [], series: [] };
+
+    if (rows.length > 0) {
+      const times = rows[0];
+      while (times.length > 0 && times[times.length - 1] === '') times.pop();
+      const badTimes = times.filter((t) => !isNumeric(t));
+      if (badTimes.length > 0) {
+        parseErrors.push('1行目（時刻）に数値でない値があります: ' + badTimes.slice(0, 5).join(', '));
+      } else {
+        parsed.times = times.map((t) => String(Number(t)));
+        for (let k = 1; k < times.length; k++) {
+          if (Number(times[k]) <= Number(times[k - 1])) {
+            parseWarnings.push('時刻が昇順になっていません（' + times[k - 1] + ' → ' + times[k] + '）。');
+            break;
+          }
+        }
+        parsed.series = rows.slice(1).map((r, idx) => {
+          const vals = r.slice(0, times.length);
+          if (r.slice(times.length).some((v) => v !== '')) {
+            parseWarnings.push((idx + 2) + '行目の値が時刻の数より多いため、超過分は無視しました。');
+          }
+          return vals;
+        });
+        if (parsed.series.length === 0) {
+          parseErrors.push('2行目以降に系列の値がありません。');
+        }
+      }
+    }
+
+    // 系列設定を行数に合わせて調整（既存の名前・有効状態は維持し、自動判定の種類は再判定）
+    parsed.series.forEach((values, i) => {
+      if (!seriesSettings[i]) {
+        seriesSettings[i] = { enabled: true, name: '', type: detectType(values), typeAuto: true };
+      } else if (seriesSettings[i].typeAuto) {
+        seriesSettings[i].type = detectType(values);
+      }
+    });
+
+    renderSeriesTable();
+    refreshOutput();
+  }
+
+  function refreshOutput() {
+    const genWarnings = generate();
+    showMessages(parseErrors, parseWarnings.concat(genWarnings));
+    const empty = output.value === '';
+    document.getElementById('copy-btn').disabled = empty;
+    document.getElementById('download-btn').disabled = empty;
+    document.getElementById('server-btn').disabled = empty;
+  }
+
+  // ---- PlantUMLサーバ用エンコード（deflate + PlantUML独自base64） ----
+  function encode6bit(b) {
+    if (b < 10) return String.fromCharCode(48 + b);
+    b -= 10;
+    if (b < 26) return String.fromCharCode(65 + b);
+    b -= 26;
+    if (b < 26) return String.fromCharCode(97 + b);
+    b -= 26;
+    return b === 0 ? '-' : '_';
+  }
+
+  function encodeBytes(bytes) {
+    let r = '';
+    for (let i = 0; i < bytes.length; i += 3) {
+      const b1 = bytes[i];
+      const b2 = i + 1 < bytes.length ? bytes[i + 1] : 0;
+      const b3 = i + 2 < bytes.length ? bytes[i + 2] : 0;
+      r += encode6bit(b1 >> 2);
+      r += encode6bit(((b1 & 0x3) << 4) | (b2 >> 4));
+      r += encode6bit(((b2 & 0xF) << 2) | (b3 >> 6));
+      r += encode6bit(b3 & 0x3F);
+    }
+    return r;
+  }
+
+  async function plantumlEncode(text) {
+    const stream = new Blob([new TextEncoder().encode(text)]).stream()
+      .pipeThrough(new CompressionStream('deflate-raw'));
+    const buf = await new Response(stream).arrayBuffer();
+    return encodeBytes(new Uint8Array(buf));
+  }
+
+  // ---- イベント ----
+  const SAMPLE = [
+    '0,100,200,300,400,500',
+    '0,1,0,1,0,1',
+    'Idle,Run,Run,Wait,Idle,Idle',
+    '10,25,25,40,10,10',
+    '0.5,1.2,2.8,2.1,0.9,0.4'
+  ].join('\n');
+
+  document.getElementById('sample-btn').addEventListener('click', () => {
+    csvInput.value = SAMPLE;
+    seriesSettings = [
+      { enabled: true, name: 'CLK', type: 'binary', typeAuto: true },
+      { enabled: true, name: 'State', type: 'robust', typeAuto: true },
+      { enabled: true, name: 'Count', type: 'concise', typeAuto: true },
+      { enabled: true, name: 'Voltage', type: 'analog', typeAuto: true }
+    ];
+    onCsvChange();
+  });
+
+  document.getElementById('clear-btn').addEventListener('click', () => {
+    csvInput.value = '';
+    seriesSettings = [];
+    onCsvChange();
+  });
+
+  csvInput.addEventListener('input', onCsvChange);
+  [optTitle, optChangesOnly, optCompact, optHideAxis].forEach((el) => {
+    el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', refreshOutput);
+  });
+
+  document.getElementById('copy-btn').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(output.value);
+    } catch (e) {
+      output.select();
+      document.execCommand('copy');
+    }
+    copiedEl.hidden = false;
+    setTimeout(() => { copiedEl.hidden = true; }, 1500);
+  });
+
+  document.getElementById('download-btn').addEventListener('click', () => {
+    const blob = new Blob([output.value], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = Filename.timestamped('timing', 'puml');
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  document.getElementById('server-btn').addEventListener('click', async () => {
+    // ポップアップブロック回避のため先にタブを開いてからURLを設定する
+    const win = window.open('', '_blank');
+    try {
+      const encoded = await plantumlEncode(output.value);
+      const url = 'https://www.plantuml.com/plantuml/uml/' + encoded;
+      if (win) {
+        win.location.href = url;
+      } else {
+        window.open(url, '_blank');
+      }
+    } catch (e) {
+      if (win) win.close();
+      alert('エンコードに失敗しました: ' + e.message);
+    }
+  });
+
+  onCsvChange();
+})();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
+}
+</script>
+</body>
+</html>
