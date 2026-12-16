@@ -76,7 +76,7 @@ README.md はこのリポジトリの唯一のドキュメントであり、実�
 - `manifest.json` — アプリ名・アイコン・`display: "standalone"` などを定義。`start_url`/`scope` はいずれもそのアプリのディレクトリ内に閉じる。
 - `icon.svg` — ブランドカラー（`#3457d5`）の角丸背景に白文字1文字を配置しただけのシンプルなベクターアイコン。192x192/512x512として`manifest.json`から参照される。
 - `sw.js` — キャッシュは行わない最小限のService Worker。Chromeのインストール要件を満たすためだけに登録している。
-- 各 `index.html` の `<head>` に `<link rel="manifest">` と `<link rel="icon">`、`<meta name="theme-color">` を、`<body>` 内に `sw.js` を登録する小さな `<script>` を追加している。
+- 各 `index.html` の `<head>` に `<link rel="manifest">` と `<link rel="icon">`、`<meta name="theme-color">` を、`<body>` 末尾に `sw.js` を登録する共通スクリプト `<script src="../../assets/register-sw.js"></script>` を読み込んでいる。
 
 ## myskillsスキルの利用について
 
