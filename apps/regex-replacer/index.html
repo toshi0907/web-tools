@@ -319,6 +319,7 @@
 
 <script src="../../assets/filename.js"></script>
 <script src="../../assets/import-export.js"></script>
+<script src="../../assets/storage.js"></script>
 <script>
 (function () {
   const STORAGE_KEY = 'regex-replacer-sets';
@@ -371,11 +372,7 @@
   }
 
   function saveSets() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(sets));
-    } catch (e) {
-      alert('セットの保存に失敗しました（ブラウザのストレージが利用できないか、容量が上限に達している可能性があります）。');
-    }
+    StorageHelper.save(STORAGE_KEY, sets, { label: 'セット' });
   }
 
   function validateSet(set) {

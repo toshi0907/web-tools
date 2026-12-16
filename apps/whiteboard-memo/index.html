@@ -246,6 +246,7 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
 }
 </script>
+<script src="../../assets/storage.js"></script>
 <script>
   const STORAGE_KEY = 'webtools-whiteboard-memos';
 
@@ -406,11 +407,7 @@ if ('serviceWorker' in navigator) {
   }
 
   function saveMemos(memos) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(memos));
-    } catch (e) {
-      alert('メモの保存に失敗しました。ブラウザの保存容量が不足している可能性があります。');
-    }
+    StorageHelper.save(STORAGE_KEY, memos, { label: 'メモ' });
   }
 
   function formatDate(ts) {
