@@ -340,7 +340,7 @@
       </div>
     </div>
     <p class="grep-status" id="grep-status" role="status"></p>
-    <div class="grep-errors" id="grep-errors"></div>
+    <div class="grep-errors" id="grep-errors" role="alert"></div>
   </div>
 </div>
 
@@ -497,6 +497,7 @@
     nameInput.addEventListener('input', () => {
       cond.name = nameInput.value;
       saveState();
+      scheduleGrep(); // エラー表示に条件名を使っているため更新する
     });
 
     const swapWith = (other) => {
@@ -566,6 +567,8 @@
 
     // エラー/ヒント表示
     const messageEl = document.createElement('p');
+    messageEl.id = 'message-' + cond.id;
+    patternInput.setAttribute('aria-describedby', messageEl.id);
 
     function onCondChanged() {
       saveState();
@@ -578,6 +581,7 @@
       patternLabel.textContent = cond.isRegex ? '検索パターン（正規表現）' : '検索する文字列（部分一致）';
       patternInput.placeholder = cond.isRegex ? '例: ^\\d{4}-\\d{2}' : '例: ERROR';
       patternInput.classList.toggle('invalid', !!result.error);
+      patternInput.setAttribute('aria-invalid', String(!!result.error));
       messageEl.className = result.error ? 'cond-error' : 'cond-hint';
       messageEl.textContent = result.error || result.hint || '';
     }
@@ -622,7 +626,9 @@
       state.mode === 'or' ? matchers.some((m) => m(line)) : matchers.every((m) => m(line))
     ));
 
-    outputText.value = hits.join('\n');
+    // 最後のヒットが空行の場合は改行で終端し、空行が失われないようにする（splitLinesと対応）
+    const endsWithEmptyLine = hits.length > 0 && hits[hits.length - 1] === '';
+    outputText.value = hits.join('\n') + (endsWithEmptyLine ? '\n' : '');
     if (lines.length > 0) {
       grepStatus.textContent = lines.length + '行中 ' + hits.length + '行を抽出しました。';
     }
@@ -663,7 +669,8 @@
       onImport: (data) => {
         const imported = parseState(data);
         if (!imported) throw new Error('grepツールの検索条件のファイルではありません。');
-        if (imported.conditions.length === 0) {
+        // 条件が0件のエクスポートは有効なデータとして扱い、置き換えで復元できるようにする
+        if (data.conditions.length > 0 && imported.conditions.length === 0) {
           alert('インポート可能な検索条件が見つかりませんでした。');
           return;
         }
