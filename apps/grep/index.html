@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>grepツール - web-tools</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#3457d5">
+<style>
+  h2 {
+    font-size: 1.1rem;
+    margin: 2rem 0 0.8rem;
+  }
+
+  .card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.2rem;
+  }
+
+  button {
+    font-family: inherit;
+    font-size: 0.9rem;
+    padding: 0.5rem 1rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--card-bg);
+    color: var(--fg);
+    cursor: pointer;
+  }
+
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  button:hover {
+    border-color: var(--accent);
+  }
+
+  button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  input[type="text"] {
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: inherit;
+    font-size: 0.9rem;
+  }
+
+  input[type="text"].invalid {
+    border-color: #d64545;
+  }
+
+  /* クイックリファレンス */
+  .quick-ref {
+    margin-bottom: 1.2rem;
+  }
+
+  .quick-ref summary {
+    cursor: pointer;
+    color: var(--accent);
+    font-size: 0.9rem;
+    padding: 0.3rem 0;
+  }
+
+  .quick-ref-body {
+    margin-top: 0.8rem;
+    overflow-x: auto;
+  }
+
+  .quick-ref table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.85rem;
+  }
+
+  .quick-ref th,
+  .quick-ref td {
+    text-align: left;
+    padding: 0.4rem 0.6rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+
+  .quick-ref code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: var(--bg);
+    padding: 0.1rem 0.3rem;
+    border-radius: 4px;
+  }
+
+  .quick-ref h3 {
+    font-size: 0.9rem;
+    margin: 1rem 0 0.4rem;
+  }
+
+  .quick-ref h3:first-child {
+    margin-top: 0;
+  }
+
+  /* 検索条件一覧 */
+  .cond-list {
+    display: grid;
+    gap: 0.8rem;
+  }
+
+  .cond-item {
+    display: grid;
+    gap: 0.6rem;
+    padding: 0.8rem 0.9rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+  }
+
+  .cond-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+  }
+
+  .cond-row-top .c-name {
+    flex: 1;
+    min-width: 120px;
+  }
+
+  .cond-row-top .cond-item-actions {
+    display: flex;
+    gap: 0.3rem;
+    flex-shrink: 0;
+  }
+
+  .cond-row-top .cond-item-actions button {
+    padding: 0.35rem 0.6rem;
+    font-size: 0.85rem;
+  }
+
+  .cond-field {
+    flex: 1;
+    min-width: 200px;
+  }
+
+  .cond-field label {
+    display: block;
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-bottom: 0.25rem;
+  }
+
+  .cond-field input[type="text"] {
+    width: 100%;
+    box-sizing: border-box;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  .cond-row-flags {
+    font-size: 0.85rem;
+  }
+
+  .cond-row-flags label {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .cond-error {
+    color: #d64545;
+    font-size: 0.82rem;
+    margin: 0;
+  }
+
+  .cond-hint {
+    color: var(--muted);
+    font-size: 0.82rem;
+    margin: 0;
+  }
+
+  .cond-row-flags,
+  .mode-row {
+    gap: 0.4rem 1.2rem;
+  }
+
+  .mode-row {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0 0 1rem;
+    padding: 0;
+    border: 0;
+    font-size: 0.85rem;
+  }
+
+  .mode-row legend {
+    padding: 0;
+    margin-bottom: 0.3rem;
+    color: var(--muted);
+  }
+
+  .mode-row label {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .toolbar {
+    display: flex;
+    gap: 0.6rem;
+    margin-top: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .empty-hint {
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+
+  /* テキスト抽出 */
+  .grep-area {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    margin-top: 1rem;
+  }
+
+  .grep-area textarea {
+    width: 100%;
+    min-height: 180px;
+    padding: 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9rem;
+    resize: vertical;
+    box-sizing: border-box;
+  }
+
+  .grep-area .field-label {
+    display: block;
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-bottom: 0.3rem;
+  }
+
+  #output-text {
+    cursor: pointer;
+  }
+
+  .copy-hint {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-top: 0.4rem;
+    min-height: 1.2em;
+  }
+
+  .copy-hint.copied {
+    color: var(--accent);
+  }
+
+  .grep-status {
+    margin: 0.8rem 0 0;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+
+  .grep-errors {
+    margin-top: 0.8rem;
+    color: #d64545;
+    font-size: 0.85rem;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <a class="back-link" href="../../index.html">&larr; アプリ一覧に戻る</a>
+  <header class="page-header">
+    <h1>grepツール</h1>
+    <p>検索条件（通常の文字列または正規表現）を登録しておき、入力したテキストから条件にヒットした行だけをリアルタイムで抽出します。</p>
+  </header>
+
+  <details class="quick-ref">
+    <summary>正規表現クイックリファレンス</summary>
+    <div class="quick-ref-body">
+      <table>
+        <tr><td><code>.</code></td><td>任意の1文字</td></tr>
+        <tr><td><code>\d</code> / <code>\D</code></td><td>数字 / 数字以外</td></tr>
+        <tr><td><code>\w</code> / <code>\W</code></td><td>英数字とアンダースコア / それ以外</td></tr>
+        <tr><td><code>\s</code> / <code>\S</code></td><td>空白文字（スペース・タブなど） / それ以外</td></tr>
+        <tr><td><code>^</code> / <code>$</code></td><td>行頭 / 行末</td></tr>
+        <tr><td><code>*</code> / <code>+</code> / <code>?</code></td><td>直前の要素が0回以上 / 1回以上 / 0か1回</td></tr>
+        <tr><td><code>{n}</code> / <code>{n,m}</code></td><td>ちょうどn回 / n〜m回</td></tr>
+        <tr><td><code>[abc]</code> / <code>[^abc]</code></td><td>a・b・cのいずれか / a・b・c以外</td></tr>
+        <tr><td><code>a|b</code></td><td>aまたはb</td></tr>
+        <tr><td><code>(...)</code></td><td>グループ化（パターン内で <code>\1</code>, <code>\2</code> ... として参照可能）</td></tr>
+        <tr><td><code>(?:...)</code></td><td>参照しないグループ化</td></tr>
+        <tr><td><code>(?=...)</code> / <code>(?!...)</code></td><td>直後に...が続く / 続かない（先読み）</td></tr>
+        <tr><td><code>\.</code> <code>\(</code> など</td><td>記号そのものを検索したいときのエスケープ</td></tr>
+      </table>
+    </div>
+  </details>
+
+  <h2>検索条件</h2>
+  <div class="card">
+    <fieldset class="mode-row" id="mode-row">
+      <legend>複数の条件にチェックを入れたとき</legend>
+      <label><input type="radio" name="mode" value="and">すべてに一致する行（AND）</label>
+      <label><input type="radio" name="mode" value="or">いずれかに一致する行（OR）</label>
+    </fieldset>
+    <p class="empty-hint" id="empty-hint">まだ検索条件が登録されていません。「条件を追加」から作成してください。</p>
+    <div class="cond-list" id="cond-list"></div>
+    <div class="toolbar">
+      <button type="button" class="primary" id="add-cond-btn">条件を追加</button>
+      <button type="button" id="export-btn">エクスポート</button>
+      <button type="button" id="import-btn">インポート</button>
+    </div>
+  </div>
+
+  <h2>テキスト抽出</h2>
+  <div class="card">
+    <div class="grep-area">
+      <div>
+        <label class="field-label" for="input-text">入力テキスト</label>
+        <textarea id="input-text" placeholder="ここにテキストを入力してください"></textarea>
+      </div>
+      <div>
+        <label class="field-label" for="output-text">抽出結果（チェックした条件にヒットした行）</label>
+        <textarea id="output-text" readonly placeholder="ヒットした行がここに表示されます"></textarea>
+        <p class="copy-hint" id="copy-hint">抽出結果をクリックするとクリップボードにコピーできます</p>
+      </div>
+    </div>
+    <p class="grep-status" id="grep-status" role="status"></p>
+    <div class="grep-errors" id="grep-errors" role="alert"></div>
+  </div>
+</div>
+
+<script src="../../assets/filename.js"></script>
+<script src="../../assets/import-export.js"></script>
+<script src="../../assets/storage.js"></script>
+<script>
+(function () {
+  // 保存形式・エクスポート形式: { mode: 'and' | 'or', conditions: [...] }
+  const STORAGE_KEY = 'grep-conditions';
+  const COPY_HINT = '抽出結果をクリックするとクリップボードにコピーできます';
+
+  const condListEl = document.getElementById('cond-list');
+  const emptyHint = document.getElementById('empty-hint');
+  const addCondBtn = document.getElementById('add-cond-btn');
+  const modeRadios = Array.from(document.querySelectorAll('input[name="mode"]'));
+
+  const exportBtn = document.getElementById('export-btn');
+  const importBtn = document.getElementById('import-btn');
+
+  const inputText = document.getElementById('input-text');
+  const outputText = document.getElementById('output-text');
+  const copyHint = document.getElementById('copy-hint');
+  const grepStatus = document.getElementById('grep-status');
+  const grepErrors = document.getElementById('grep-errors');
+
+  let state = loadState();
+
+  function loadState() {
+    try {
+      const parsed = parseState(JSON.parse(localStorage.getItem(STORAGE_KEY)));
+      if (parsed) return parsed;
+    } catch (e) {
+      // 読み込めない場合は初期状態から始める
+    }
+    return { mode: 'and', conditions: [] };
+  }
+
+  // 保存データ・インポートデータを検証して整形する。形式が違う場合は null を返す。
+  function parseState(data) {
+    if (!data || typeof data !== 'object' || !Array.isArray(data.conditions)) return null;
+    return {
+      mode: data.mode === 'or' ? 'or' : 'and',
+      conditions: data.conditions.filter(isValidCondShape).map(normalizeCond)
+    };
+  }
+
+  function isValidCondShape(item) {
+    return item && typeof item === 'object' && typeof item.pattern === 'string';
+  }
+
+  function normalizeCond(item) {
+    return {
+      id: typeof item.id === 'string' && item.id ? item.id : createId(),
+      name: typeof item.name === 'string' ? item.name : '',
+      pattern: item.pattern,
+      isRegex: item.isRegex === true,
+      caseSensitive: item.caseSensitive !== false,
+      invert: item.invert === true,
+      enabled: item.enabled !== false
+    };
+  }
+
+  function createId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return 'cond-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+  }
+
+  function saveState() {
+    StorageHelper.save(STORAGE_KEY, state, { label: '検索条件' });
+  }
+
+  function buildRegex(cond) {
+    const source = cond.isRegex ? cond.pattern : cond.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(source, cond.caseSensitive ? '' : 'i');
+  }
+
+  function validateCond(cond) {
+    if (!cond.pattern) return { hint: '検索する文字列を入力してください（未入力の間はこの条件は使われません）。' };
+    try {
+      buildRegex(cond);
+      return {};
+    } catch (e) {
+      return { error: '正規表現が不正です: ' + e.message };
+    }
+  }
+
+  function renderAll() {
+    modeRadios.forEach((radio) => {
+      radio.checked = radio.value === state.mode;
+    });
+    condListEl.innerHTML = '';
+    emptyHint.hidden = state.conditions.length > 0;
+    state.conditions.forEach((cond, index) => {
+      condListEl.appendChild(buildCondItem(cond, index));
+    });
+  }
+
+  // 一覧の構成が変わったとき（追加・削除・並び替え・インポート）の共通処理
+  function onListChanged() {
+    saveState();
+    renderAll();
+    runGrep();
+  }
+
+  modeRadios.forEach((radio) => {
+    radio.addEventListener('change', () => {
+      state.mode = radio.value;
+      saveState();
+      runGrep();
+    });
+  });
+
+  addCondBtn.addEventListener('click', () => {
+    const cond = normalizeCond({ pattern: '' });
+    state.conditions.push(cond);
+    onListChanged();
+    condListEl.querySelector('[data-id="' + cond.id + '"] .c-pattern').focus();
+  });
+
+  function createButton(text, onClick) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = text;
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  function buildCondItem(cond, index) {
+    const item = document.createElement('div');
+    item.className = 'cond-item';
+    item.dataset.id = cond.id;
+
+    // 1行目: 有効チェック、名前、並び替え・削除ボタン
+    const rowTop = document.createElement('div');
+    rowTop.className = 'cond-row cond-row-top';
+
+    const enabledCheckbox = document.createElement('input');
+    enabledCheckbox.type = 'checkbox';
+    enabledCheckbox.className = 'c-enabled';
+    enabledCheckbox.checked = cond.enabled;
+    enabledCheckbox.title = '抽出に使用する';
+    enabledCheckbox.addEventListener('change', () => {
+      cond.enabled = enabledCheckbox.checked;
+      saveState();
+      runGrep();
+    });
+
+    const nameInput = document.createElement('input');
+    nameInput.type = 'text';
+    nameInput.className = 'c-name';
+    nameInput.placeholder = '条件名（省略可）';
+    nameInput.value = cond.name;
+    nameInput.addEventListener('input', () => {
+      cond.name = nameInput.value;
+      saveState();
+      scheduleGrep(); // エラー表示に条件名を使っているため更新する
+    });
+
+    const swapWith = (other) => {
+      const list = state.conditions;
+      [list[other], list[index]] = [list[index], list[other]];
+      onListChanged();
+    };
+
+    const upBtn = createButton('↑', () => swapWith(index - 1));
+    upBtn.title = '上へ移動';
+    upBtn.disabled = index === 0;
+
+    const downBtn = createButton('↓', () => swapWith(index + 1));
+    downBtn.title = '下へ移動';
+    downBtn.disabled = index === state.conditions.length - 1;
+
+    const deleteBtn = createButton('削除', () => {
+      if (!confirm('「' + (cond.name || cond.pattern || '(名称未設定)') + '」を削除しますか？')) return;
+      state.conditions = state.conditions.filter((c) => c.id !== cond.id);
+      onListChanged();
+    });
+
+    const actions = document.createElement('div');
+    actions.className = 'cond-item-actions';
+    actions.append(upBtn, downBtn, deleteBtn);
+    rowTop.append(enabledCheckbox, nameInput, actions);
+
+    // 2行目: 検索する文字列
+    const patternField = document.createElement('div');
+    patternField.className = 'cond-field';
+    const patternLabel = document.createElement('label');
+    const patternInput = document.createElement('input');
+    patternInput.type = 'text';
+    patternInput.className = 'c-pattern';
+    patternInput.id = 'pattern-' + cond.id;
+    patternInput.value = cond.pattern;
+    patternInput.autocapitalize = 'off';
+    patternInput.spellcheck = false;
+    patternInput.addEventListener('input', () => {
+      cond.pattern = patternInput.value;
+      onCondChanged();
+    });
+    patternLabel.htmlFor = patternInput.id;
+    patternField.append(patternLabel, patternInput);
+
+    // 3行目: オプション
+    const rowFlags = document.createElement('div');
+    rowFlags.className = 'cond-row cond-row-flags';
+    [
+      ['isRegex', '正規表現', 'オフの場合は通常の文字列として部分一致で検索します'],
+      ['caseSensitive', '大文字小文字を区別', 'オフの場合は大文字と小文字を同じ文字として扱います'],
+      ['invert', '反転（ヒットしない行を抽出）', 'この条件に一致しない行を対象にします']
+    ].forEach(([key, text, title]) => {
+      const label = document.createElement('label');
+      label.title = title;
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.dataset.option = key;
+      checkbox.checked = cond[key];
+      checkbox.addEventListener('change', () => {
+        cond[key] = checkbox.checked;
+        onCondChanged();
+      });
+      label.append(checkbox, text);
+      rowFlags.appendChild(label);
+    });
+
+    // エラー/ヒント表示
+    const messageEl = document.createElement('p');
+    messageEl.id = 'message-' + cond.id;
+    patternInput.setAttribute('aria-describedby', messageEl.id);
+
+    function onCondChanged() {
+      saveState();
+      updateMessage();
+      scheduleGrep();
+    }
+
+    function updateMessage() {
+      const result = validateCond(cond);
+      patternLabel.textContent = cond.isRegex ? '検索パターン（正規表現）' : '検索する文字列（部分一致）';
+      patternInput.placeholder = cond.isRegex ? '例: ^\\d{4}-\\d{2}' : '例: ERROR';
+      patternInput.classList.toggle('invalid', !!result.error);
+      patternInput.setAttribute('aria-invalid', String(!!result.error));
+      messageEl.className = result.error ? 'cond-error' : 'cond-hint';
+      messageEl.textContent = result.error || result.hint || '';
+    }
+
+    updateMessage();
+    item.append(rowTop, patternField, rowFlags, messageEl);
+    return item;
+  }
+
+  function splitLines(text) {
+    const lines = text.split('\n');
+    // 末尾の改行は最終行の終わりとみなし、空行としては数えない
+    if (lines[lines.length - 1] === '') lines.pop();
+    return lines;
+  }
+
+  function runGrep() {
+    clearTimeout(grepTimer);
+    outputText.value = '';
+    grepStatus.textContent = '';
+    grepErrors.textContent = '';
+
+    const active = state.conditions.filter((c) => c.enabled && c.pattern);
+    // 不正な条件を無視して抽出すると誤った結果に見えるため、1つでもあれば抽出しない
+    const invalid = active.filter((c) => validateCond(c).error);
+    if (invalid.length > 0) {
+      grepErrors.textContent = '正規表現が不正な条件があるため抽出できません: ' +
+        invalid.map((c) => '「' + (c.name || c.pattern) + '」').join('、');
+      return;
+    }
+    if (active.length === 0) {
+      grepStatus.textContent = '有効な検索条件がありません。条件を追加・入力し、チェックを入れてください。';
+      return;
+    }
+
+    const matchers = active.map((cond) => {
+      const regex = buildRegex(cond);
+      return (line) => regex.test(line) !== cond.invert;
+    });
+    const lines = splitLines(inputText.value);
+    const hits = lines.filter((line) => (
+      state.mode === 'or' ? matchers.some((m) => m(line)) : matchers.every((m) => m(line))
+    ));
+
+    // 最後のヒットが空行の場合は改行で終端し、空行が失われないようにする（splitLinesと対応）
+    const endsWithEmptyLine = hits.length > 0 && hits[hits.length - 1] === '';
+    outputText.value = hits.join('\n') + (endsWithEmptyLine ? '\n' : '');
+    if (lines.length > 0) {
+      grepStatus.textContent = lines.length + '行中 ' + hits.length + '行を抽出しました。';
+    }
+  }
+
+  let grepTimer = null;
+  function scheduleGrep() {
+    clearTimeout(grepTimer);
+    grepTimer = setTimeout(runGrep, 150);
+  }
+
+  inputText.addEventListener('input', scheduleGrep);
+
+  let copyHintTimer = null;
+  outputText.addEventListener('click', async () => {
+    if (!outputText.value) return;
+    try {
+      await navigator.clipboard.writeText(outputText.value);
+      copyHint.textContent = 'コピーしました';
+      copyHint.classList.add('copied');
+    } catch (e) {
+      copyHint.textContent = 'コピーに失敗しました。手動で選択してコピーしてください。';
+      copyHint.classList.remove('copied');
+    }
+    clearTimeout(copyHintTimer);
+    copyHintTimer = setTimeout(() => {
+      copyHint.textContent = COPY_HINT;
+      copyHint.classList.remove('copied');
+    }, 2000);
+  });
+
+  exportBtn.addEventListener('click', () => {
+    ImportExport.exportJson(state, ImportExport.timestampedFilename('grep-conditions'));
+  });
+
+  importBtn.addEventListener('click', () => {
+    ImportExport.importJson({
+      onImport: (data) => {
+        const imported = parseState(data);
+        if (!imported) throw new Error('grepツールの検索条件のファイルではありません。');
+        // 条件が0件のエクスポートは有効なデータとして扱い、置き換えで復元できるようにする
+        if (data.conditions.length > 0 && imported.conditions.length === 0) {
+          alert('インポート可能な検索条件が見つかりませんでした。');
+          return;
+        }
+        // 既存の条件とIDが重複しないように振り直す
+        imported.conditions.forEach((cond) => { cond.id = createId(); });
+        const replace = confirm(
+          imported.conditions.length + '件の検索条件を読み込みました。\n' +
+          'OK: 既存の条件を置き換える（AND/ORの設定も読み込む）\nキャンセル: 既存の条件に追加する'
+        );
+        if (replace) {
+          state = imported;
+        } else {
+          state.conditions = state.conditions.concat(imported.conditions);
+        }
+        onListChanged();
+      }
+    });
+  });
+
+  renderAll();
+  runGrep();
+}());
+</script>
+<script src="../../assets/register-sw.js"></script>
+</body>
+</html>
