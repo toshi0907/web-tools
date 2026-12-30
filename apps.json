@@ -5,11 +5,6 @@
     "description": "文字を入力してシンプルなfaviconを作成し、PNGとしてダウンロードできます。"
   },
   {
-    "name": "どうぶつしょうぎ",
-    "path": "apps/animal-shogi/",
-    "description": "3×4のかわいいミニ将棋。ライオン・ゾウ・キリン・ヒヨコでふたり対戦できます。"
-  },
-  {
     "name": "手書きホワイトボード＆メモ",
     "path": "apps/whiteboard-memo/",
     "description": "マウスやタッチで自由に描けるホワイトボード。書いた内容はメモとしてブラウザに保存できます。"
