@@ -132,6 +132,8 @@
     display: block;
     width: 100%;
     height: 100%;
+    /* 用紙の向きなどを変えた直後、描画し直すまでの間に古い内容が歪まないようにする */
+    object-fit: contain;
   }
 </style>
 </head>
@@ -676,13 +678,14 @@
     slot.el.replaceChildren();
   }
 
+  // 描画に失敗した場合だけfalseを返す（中断は失敗に含めない）
   async function renderSlot(slot) {
     const doc = previewDoc;
     cancelRender(slot);
     try {
       const page = await doc.getPage(slot.number);
       if (doc !== previewDoc || !slot.visible) {
-        return;
+        return true;
       }
       const base = page.getViewport({ scale: 1 });
       const scale = Math.min(
@@ -690,7 +693,7 @@
         Math.sqrt(PREVIEW_MAX_PIXELS / (base.width * base.height)),
       );
       if (!(scale > 0)) {
-        return;
+        return true;
       }
       const viewport = page.getViewport({ scale });
       const canvas = document.createElement('canvas');
@@ -710,12 +713,17 @@
     } catch (err) {
       // 更新や画面外への移動による中断は問題ない
       if (doc === previewDoc && err.name !== 'RenderingCancelledException') {
+        // 変更前の内容を最新のものと誤解しないよう消しておく
+        clearSlot(slot);
         showMessage(previewStatusEl, `${slot.number}ページ目を表示できませんでした。`, 'error');
+        return false;
       }
     }
+    return true;
   }
 
-  function showDocument(doc, pageCount, settings) {
+  // 表示範囲にあるページの描画が終わるまで待ち、すべて成功したかどうかを返す
+  async function showDocument(doc, pageCount, settings) {
     const oldDoc = previewDoc;
     previewSlots.forEach(cancelRender);
     previewDoc = doc;
@@ -726,10 +734,8 @@
     }
     previewSlots.forEach((slot) => {
       slot.el.style.aspectRatio = `${settings.pageWidth} / ${settings.pageHeight}`;
-      if (slot.visible) {
-        renderSlot(slot);
-      }
     });
+    const rendering = previewSlots.filter((slot) => slot.visible).map(renderSlot);
     while (previewSlots.length < pageCount) {
       const el = document.createElement('div');
       el.className = 'preview-page';
@@ -741,6 +747,7 @@
     if (oldDoc) {
       oldDoc.loadingTask.destroy();
     }
+    return (await Promise.all(rendering)).every(Boolean);
   }
 
   function clearPreview() {
@@ -785,8 +792,14 @@
         doc.loadingTask.destroy();
         return;
       }
-      showDocument(doc, pageCount, settings);
+      const rendered = await showDocument(doc, pageCount, settings);
+      if (version !== previewVersion) {
+        return;
+      }
       previewPagesEl.classList.remove('stale');
+      if (!rendered) {
+        return;
+      }
       showMessage(previewStatusEl, `全${pageCount}ページ。${missingMessage(missing)}`, 'info');
     } catch (err) {
       if (version === previewVersion) {
