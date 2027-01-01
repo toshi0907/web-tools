@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>テキストPDF化ツール - web-tools</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#3457d5">
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js" integrity="sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js" integrity="sha384-2p6U+1mmqF10USehFeRiyG2ESG9FwIqN+jxULn5w9jjQIihSn9Pt13dVCn/Hawjn" crossorigin="anonymous"></script>
+<script src="../../assets/filename.js"></script>
+<style>
+  .field-label {
+    display: block;
+    margin-bottom: 0.35rem;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+  textarea,
+  select,
+  input[type="number"] {
+    width: 100%;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--card-bg);
+    color: var(--fg);
+    font: inherit;
+  }
+  textarea {
+    min-height: 16rem;
+    resize: vertical;
+  }
+  .settings {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .settings-group {
+    margin: 1.5rem 0 0;
+  }
+  .settings-group h2 {
+    margin: 0 0 0.7rem;
+    font-size: 1.05rem;
+  }
+  .check-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    align-self: end;
+    min-height: 2.6rem;
+    cursor: pointer;
+  }
+  .actions {
+    margin-top: 1.5rem;
+  }
+  button.primary {
+    padding: 0.65rem 1.3rem;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+  button.primary:hover {
+    opacity: 0.9;
+  }
+  button.primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .note {
+    margin: 1rem 0 0;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .status {
+    margin-top: 1rem;
+    font-size: 0.9rem;
+  }
+  .status.error {
+    color: #c0392b;
+  }
+  .status.info {
+    color: var(--muted);
+  }
+  .status.success {
+    color: #2e7d32;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <a class="back-link" href="../../index.html">&larr; アプリ一覧に戻る</a>
+  <header class="page-header">
+    <h1>テキストPDF化ツール</h1>
+    <p>入力したテキストを、レイアウト・フォント・文字サイズを選んでPDFにしてダウンロードできます。</p>
+  </header>
+
+  <label class="field-label" for="text-input">テキスト</label>
+  <textarea id="text-input" placeholder="ここにPDFにしたいテキストを入力します。"></textarea>
+
+  <section class="settings-group">
+    <h2>文字</h2>
+    <div class="settings">
+      <div>
+        <label class="field-label" for="font-select">フォント</label>
+        <select id="font-select"></select>
+      </div>
+      <div>
+        <label class="field-label" for="size-input">文字サイズ（pt、6〜72）</label>
+        <input id="size-input" type="number" min="6" max="72" step="0.5" value="10.5" required>
+      </div>
+      <div>
+        <label class="field-label" for="line-height-select">行間</label>
+        <select id="line-height-select">
+          <option value="1.3">狭い（1.3倍）</option>
+          <option value="1.6" selected>標準（1.6倍）</option>
+          <option value="2">広い（2倍）</option>
+        </select>
+      </div>
+      <label class="check-label"><input id="bold-check" type="checkbox"> 太字</label>
+    </div>
+  </section>
+
+  <section class="settings-group">
+    <h2>レイアウト</h2>
+    <div class="settings">
+      <div>
+        <label class="field-label" for="paper-select">用紙サイズ</label>
+        <select id="paper-select">
+          <option value="a3">A3</option>
+          <option value="a4" selected>A4</option>
+          <option value="a5">A5</option>
+          <option value="b5">B5（JIS）</option>
+          <option value="letter">レター</option>
+        </select>
+      </div>
+      <div>
+        <label class="field-label" for="orientation-select">用紙の向き</label>
+        <select id="orientation-select">
+          <option value="portrait" selected>縦</option>
+          <option value="landscape">横</option>
+        </select>
+      </div>
+      <div>
+        <label class="field-label" for="margin-select">余白</label>
+        <select id="margin-select">
+          <option value="10">狭い（10mm）</option>
+          <option value="20" selected>標準（20mm）</option>
+          <option value="30">広い（30mm）</option>
+        </select>
+      </div>
+      <div>
+        <label class="field-label" for="columns-select">段組み</label>
+        <select id="columns-select">
+          <option value="1" selected>1段</option>
+          <option value="2">2段</option>
+        </select>
+      </div>
+      <div>
+        <label class="field-label" for="align-select">文字揃え</label>
+        <select id="align-select">
+          <option value="left" selected>左揃え</option>
+          <option value="center">中央揃え</option>
+          <option value="right">右揃え</option>
+        </select>
+      </div>
+      <label class="check-label"><input id="page-number-check" type="checkbox"> ページ番号を付ける</label>
+    </div>
+  </section>
+
+  <div class="actions">
+    <button type="button" class="primary" id="create-btn" disabled>PDFを作成してダウンロード</button>
+  </div>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+  <p class="note">テキストはブラウザ内だけで処理し、外部への送信や保存は行いません。フォント（3〜8MB程度）は、PDFの作成時にCDNからダウンロードします。</p>
+</div>
+
+<script src="../../assets/register-sw.js"></script>
+<script>
+  const textInput = document.getElementById('text-input');
+  const fontSelect = document.getElementById('font-select');
+  const sizeInput = document.getElementById('size-input');
+  const lineHeightSelect = document.getElementById('line-height-select');
+  const boldCheck = document.getElementById('bold-check');
+  const paperSelect = document.getElementById('paper-select');
+  const orientationSelect = document.getElementById('orientation-select');
+  const marginSelect = document.getElementById('margin-select');
+  const columnsSelect = document.getElementById('columns-select');
+  const alignSelect = document.getElementById('align-select');
+  const pageNumberCheck = document.getElementById('page-number-check');
+  const createBtn = document.getElementById('create-btn');
+  const statusEl = document.getElementById('status');
+
+  // 1つ目のCDNから取得できない場合は次を試す。内容はどちらもintegrityで検証する。
+  const FONT_CDNS = ['https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/'];
+
+  // いずれもSIL Open Font License。パスとintegrityは [標準, 太字] の順。
+  const FONTS = [
+    {
+      name: 'ゴシック体（Noto Sans JP）',
+      files: [
+        ['@expo-google-fonts/noto-sans-jp@0.4.4/400Regular/NotoSansJP_400Regular.ttf', 'sha384-AbB/KQNjXBB8EFOInr+xnuLKP3AXwT7s/urfSbyEiZIONdVQEvhIdrJlmfkpJ2aV'],
+        ['@expo-google-fonts/noto-sans-jp@0.4.4/700Bold/NotoSansJP_700Bold.ttf', 'sha384-f2k80f5fnkZdTBpHSXEXo2r7kzcBJrEeHXZS0u7CwrgmLAS594wpuc+4JJfi4YN9'],
+      ],
+    },
+    {
+      name: '明朝体（Noto Serif JP）',
+      files: [
+        ['@expo-google-fonts/noto-serif-jp@0.4.4/400Regular/NotoSerifJP_400Regular.ttf', 'sha384-O2ENbRLeUEhqCZo64FXkDKjat7o+Ixc7eoftXCcnJ162V9EfWSJ93WRNKdc1/lBr'],
+        ['@expo-google-fonts/noto-serif-jp@0.4.4/700Bold/NotoSerifJP_700Bold.ttf', 'sha384-IFFEjanRluj2x2JkFKaHipTLZFdO6qdNzWfVczjPUtc5nKB//M61B614atHUqUFL'],
+      ],
+    },
+    {
+      name: '等幅ゴシック体（BIZ UDゴシック）',
+      files: [
+        ['@expo-google-fonts/biz-udgothic@0.4.0/400Regular/BIZUDGothic_400Regular.ttf', 'sha384-kewCHTnMN/V3D1euVatR7WmlWxLbPj/ifMOFy5jZOn+V2sA6qqT2TE1rkxN6qp64'],
+        ['@expo-google-fonts/biz-udgothic@0.4.0/700Bold/BIZUDGothic_700Bold.ttf', 'sha384-ziqOZ5LzJyvRETmkz4DUb8QWr1N4hPZolAe/r9FvxAYLgy4Bnp0uXhrp+TNnximB'],
+      ],
+    },
+    {
+      name: '等幅明朝体（BIZ UD明朝）',
+      files: [
+        ['@expo-google-fonts/biz-udmincho@0.4.0/400Regular/BIZUDMincho_400Regular.ttf', 'sha384-74K0mkKd6ujhixiboqcpmnn8wOOYmAf5YfsPTPwms2JhNWxqGYThhHH3/AKQ+DOd'],
+        ['@expo-google-fonts/biz-udmincho@0.4.0/700Bold/BIZUDMincho_700Bold.ttf', 'sha384-7nM6ht+QdGOtHh30e7Rr+ZCrRjDgW/7rdZznxTGgMcoAfWeWCxiSa54cLAFkyAqS'],
+      ],
+    },
+    {
+      name: '丸ゴシック体（M PLUS Rounded 1c）',
+      files: [
+        ['@expo-google-fonts/m-plus-rounded-1c@0.4.4/400Regular/MPLUSRounded1c_400Regular.ttf', 'sha384-wGSv7w7BoCtclYQpssORRnIRuxKQz/TcNTudj1mcwr0KlACKJPR47RoVsHOxX0Zz'],
+        ['@expo-google-fonts/m-plus-rounded-1c@0.4.4/700Bold/MPLUSRounded1c_700Bold.ttf', 'sha384-BuxzGPP2sqKaVqRSjbz3tyqNbt6HHdp98l4zqn7snHcC0vjLGjDimbkPxc9c5a3v'],
+      ],
+    },
+  ];
+
+  // 縦向きのときの [幅, 高さ]（mm）
+  const PAPERS = {
+    a3: [297, 420],
+    a4: [210, 297],
+    a5: [148, 210],
+    b5: [182, 257],
+    letter: [215.9, 279.4],
+  };
+
+  const PT_PER_MM = 72 / 25.4;
+  const COLUMN_GAP = 8 * PT_PER_MM;
+  const PAGE_NUMBER_SIZE = 9;
+  // 行の上端からベースラインまでの距離（文字サイズに対する比率）
+  const ASCENT = 0.88;
+  // フォントに無い文字の代わりに印字する文字
+  const MISSING_CHAR = '〓';
+
+  // 行頭禁則・行末禁則の対象文字
+  const NO_LINE_START = new Set('、。，．,.・：；:;？！?!)]}）］｝」』】〉》〕〙〗”’»ーぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ々ゝゞヽヾ…‥%％゛゜｡､｣･ｰﾞﾟｧｨｩｪｫｬｭｮｯ');
+  const NO_LINE_END = new Set('([{（［｛「『【〈《〔〘〖“‘«｢');
+
+  const fontCache = new Map();
+
+  FONTS.forEach((font, index) => {
+    fontSelect.add(new Option(font.name, String(index)));
+  });
+
+  function setStatus(message, type) {
+    statusEl.textContent = message;
+    statusEl.className = 'status' + (type ? ' ' + type : '');
+  }
+
+  function updateButton() {
+    createBtn.disabled = textInput.value.trim() === '';
+  }
+
+  textInput.addEventListener('input', updateButton);
+  // 再読み込み時にブラウザが入力内容を復元した場合にも対応する
+  window.addEventListener('pageshow', updateButton);
+
+  // 画面の描画を更新させるために処理を一旦譲る
+  function yieldToBrowser() {
+    return new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  async function fetchFont([path, integrity]) {
+    if (fontCache.has(path)) {
+      return fontCache.get(path);
+    }
+    for (const cdn of FONT_CDNS) {
+      try {
+        const res = await fetch(cdn + path, { integrity, credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (res.ok) {
+          const bytes = await res.arrayBuffer();
+          fontCache.set(path, bytes);
+          return bytes;
+        }
+      } catch (err) {
+        // 次のCDNを試す
+      }
+    }
+    throw new Error('フォントのダウンロードに失敗しました。ネットワーク接続を確認して、もう一度お試しください。');
+  }
+
+  // fontkit 1.1.1 は、サブセットのグリフ位置（locaテーブル）を16bit形式で書き出す際に
+  // 奇数の位置を切り捨ててしまい、PDFで一部の文字が表示されなくなる。
+  // これを避けるため、位置をそのまま記録できる32bit形式（version 1）で書き出させる。
+  const patchedFontkit = {
+    create(...args) {
+      const font = window.fontkit.create(...args);
+      const createSubset = font.createSubset;
+      font.createSubset = function () {
+        const subset = createSubset.call(this);
+        const addGlyph = subset._addGlyph;
+        subset._addGlyph = function (gid) {
+          this.loca.version = 1;
+          return addGlyph.call(this, gid);
+        };
+        return subset;
+      };
+      return font;
+    },
+  };
+
+  function normalizeText(text) {
+    return text
+      .replace(/\r\n?/g, '\n')
+      .replace(/[\u2028\u2029]/g, '\n')
+      .replace(/\t/g, '    ')
+      // 異体字セレクター・ゼロ幅文字・制御文字は印字できないため取り除く
+      .replace(/[\uFE00-\uFE0F\u{E0100}-\u{E01EF}\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/gu, '')
+      .replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/g, '')
+      // 結合文字（macOSのファイル名などの濁点）は合成済みの文字に直す
+      .replace(/\P{M}\p{M}+/gu, (s) => s.normalize('NFC'));
+  }
+
+  // フォントに無い文字を置き換え、置き換えた文字の一覧とあわせて返す
+  function replaceMissing(text, font) {
+    const supported = new Set(font.getCharacterSet());
+    const missing = new Set();
+    let result = '';
+    for (const ch of text) {
+      if (ch === '\n' || supported.has(ch.codePointAt(0))) {
+        result += ch;
+      } else {
+        missing.add(ch);
+        result += MISSING_CHAR;
+      }
+    }
+    return { text: result, missing: [...missing] };
+  }
+
+  function createMeasurer(font, size) {
+    const cache = new Map();
+    return (text) => {
+      let width = 0;
+      for (const ch of text) {
+        let w = cache.get(ch);
+        if (w === undefined) {
+          w = font.widthOfTextAtSize(ch, size);
+          cache.set(ch, w);
+        }
+        width += w;
+      }
+      return width;
+    };
+  }
+
+  // 段落を、途中で改行しない単位（英単語、空白、禁則文字と隣の文字など）に分ける
+  function splitUnits(paragraph) {
+    const tokens = paragraph.match(/ +|[\u0021-\u007E\u00C0-\u024F]+(?:’[A-Za-z\u00C0-\u024F]+)*|[^]/gu) || [];
+    const units = [];
+    for (const token of tokens) {
+      const prev = units[units.length - 1];
+      if (prev !== undefined && token[0] !== ' ' && prev[0] !== ' ' &&
+          (NO_LINE_START.has(token[0]) || NO_LINE_END.has(prev[prev.length - 1]))) {
+        units[units.length - 1] = prev + token;
+      } else {
+        units.push(token);
+      }
+    }
+    return units;
+  }
+
+  function wrapParagraph(paragraph, maxWidth, measure) {
+    const lines = [];
+    let line = '';
+    let lineWidth = 0;
+
+    function pushLine() {
+      lines.push(line.replace(/ +$/, ''));
+      line = '';
+      lineWidth = 0;
+    }
+
+    for (const unit of splitUnits(paragraph)) {
+      const unitWidth = measure(unit);
+      if (lineWidth + unitWidth <= maxWidth) {
+        line += unit;
+        lineWidth += unitWidth;
+        continue;
+      }
+      if (unit[0] === ' ') {
+        // 折り返し位置の空白は印字しない
+        pushLine();
+        continue;
+      }
+      if (line !== '') {
+        pushLine();
+      }
+      // 1行に収まらない長い単位（URLなど）は文字単位で折り返す
+      for (const ch of unit) {
+        const w = measure(ch);
+        if (line !== '' && lineWidth + w > maxWidth) {
+          pushLine();
+        }
+        line += ch;
+        lineWidth += w;
+      }
+    }
+    if (line !== '' || lines.length === 0) {
+      pushLine();
+    }
+    return lines;
+  }
+
+  function readSettings() {
+    const size = sizeInput.valueAsNumber;
+    if (!(size >= 6 && size <= 72)) {
+      throw new Error('文字サイズは6〜72の範囲で入力してください。');
+    }
+    const [shortSide, longSide] = PAPERS[paperSelect.value].map((mm) => mm * PT_PER_MM);
+    const landscape = orientationSelect.value === 'landscape';
+    return {
+      fontFile: FONTS[Number(fontSelect.value)].files[boldCheck.checked ? 1 : 0],
+      size,
+      lineAdvance: size * Number(lineHeightSelect.value),
+      pageWidth: landscape ? longSide : shortSide,
+      pageHeight: landscape ? shortSide : longSide,
+      margin: Number(marginSelect.value) * PT_PER_MM,
+      columns: Number(columnsSelect.value),
+      align: alignSelect.value,
+      pageNumber: pageNumberCheck.checked,
+    };
+  }
+
+  async function buildPdf(sourceText, settings) {
+    const { size, lineAdvance, pageWidth, pageHeight, margin, columns, align } = settings;
+
+    setStatus('フォントを読み込んでいます…', 'info');
+    const fontBytes = await fetchFont(settings.fontFile);
+    setStatus('PDFを作成しています…', 'info');
+    await yieldToBrowser();
+
+    const pdfDoc = await PDFLib.PDFDocument.create();
+    pdfDoc.registerFontkit(patchedFontkit);
+    // 合字を使うと1文字ずつ測った幅とずれるため無効にする
+    const font = await pdfDoc.embedFont(fontBytes, { subset: true, features: { liga: false, clig: false } });
+
+    const { text, missing } = replaceMissing(normalizeText(sourceText), font);
+    const measure = createMeasurer(font, size);
+    const columnWidth = (pageWidth - margin * 2 - COLUMN_GAP * (columns - 1)) / columns;
+    const lines = text.split('\n').flatMap((p) => wrapParagraph(p, columnWidth, measure));
+
+    const linesPerColumn = Math.floor((pageHeight - margin * 2 - size) / lineAdvance) + 1;
+    const linesPerPage = linesPerColumn * columns;
+    const pageCount = Math.ceil(lines.length / linesPerPage);
+
+    for (let p = 0; p < pageCount; p++) {
+      if (p % 20 === 0) {
+        setStatus(`PDFを作成しています…（${p + 1}/${pageCount}ページ）`, 'info');
+        await yieldToBrowser();
+      }
+      const page = pdfDoc.addPage([pageWidth, pageHeight]);
+      lines.slice(p * linesPerPage, (p + 1) * linesPerPage).forEach((line, i) => {
+        if (line === '') {
+          return;
+        }
+        const column = Math.floor(i / linesPerColumn);
+        const row = i % linesPerColumn;
+        const space = columnWidth - measure(line);
+        const offset = align === 'right' ? space : align === 'center' ? space / 2 : 0;
+        page.drawText(line, {
+          x: margin + column * (columnWidth + COLUMN_GAP) + offset,
+          y: pageHeight - margin - row * lineAdvance - size * ASCENT,
+          size,
+          font,
+        });
+      });
+      if (settings.pageNumber) {
+        const label = `${p + 1} / ${pageCount}`;
+        page.drawText(label, {
+          x: (pageWidth - font.widthOfTextAtSize(label, PAGE_NUMBER_SIZE)) / 2,
+          y: (margin - PAGE_NUMBER_SIZE) / 2,
+          size: PAGE_NUMBER_SIZE,
+          font,
+        });
+      }
+    }
+
+    return { bytes: await pdfDoc.save(), pageCount, missing };
+  }
+
+  createBtn.addEventListener('click', async () => {
+    createBtn.disabled = true;
+    try {
+      if (!window.PDFLib || !window.fontkit) {
+        throw new Error('PDF作成ライブラリを読み込めませんでした。ネットワーク接続を確認して、ページを再読み込みしてください。');
+      }
+      const { bytes, pageCount, missing } = await buildPdf(textInput.value, readSettings());
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.download = `${Filename.timestamp()}.pdf`;
+      link.href = url;
+      link.click();
+      URL.revokeObjectURL(url);
+
+      let message = `完了しました（${pageCount}ページ）。`;
+      if (missing.length > 0) {
+        const shown = missing.slice(0, 10).join(' ');
+        message += `選択したフォントに無い ${missing.length} 種類の文字は「${MISSING_CHAR}」に置き換えました: ${shown}${missing.length > 10 ? ' ほか' : ''}`;
+      }
+      setStatus(message, 'success');
+    } catch (err) {
+      setStatus(err.message || 'PDFの作成中にエラーが発生しました。', 'error');
+    } finally {
+      updateButton();
+    }
+  });
+</script>
+</body>
+</html>
