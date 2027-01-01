@@ -57,9 +57,13 @@
     cursor: pointer;
   }
   .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.7rem;
     margin-top: 1.5rem;
   }
-  button.primary {
+  button.primary,
+  button.secondary {
     padding: 0.65rem 1.3rem;
     border: 1px solid var(--accent);
     border-radius: 6px;
@@ -68,10 +72,16 @@
     font-size: 1rem;
     cursor: pointer;
   }
-  button.primary:hover {
+  button.secondary {
+    background: var(--card-bg);
+    color: var(--accent);
+  }
+  button.primary:hover,
+  button.secondary:hover {
     opacity: 0.9;
   }
-  button.primary:disabled {
+  button.primary:disabled,
+  button.secondary:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }
@@ -93,6 +103,36 @@
   .status.success {
     color: #2e7d32;
   }
+  .preview-pages {
+    max-height: 85vh;
+    margin-top: 0.7rem;
+    padding: 1rem;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #8a8f98;
+  }
+  .preview-pages:empty {
+    display: none;
+  }
+  /* 表示中の内容が、現在の入力内容と一致していない間 */
+  .preview-pages.stale {
+    opacity: 0.5;
+  }
+  .preview-page {
+    max-width: 50rem;
+    margin: 0 auto 1rem;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  }
+  .preview-page:last-child {
+    margin-bottom: 0;
+  }
+  .preview-page canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
 </style>
 </head>
 <body>
@@ -100,7 +140,7 @@
   <a class="back-link" href="../../index.html">&larr; アプリ一覧に戻る</a>
   <header class="page-header">
     <h1>テキストPDF化ツール</h1>
-    <p>入力したテキストを、レイアウト・フォント・文字サイズを選んでPDFにしてダウンロードできます。</p>
+    <p>入力したテキストを、レイアウト・フォント・文字サイズを選んでPDFにし、プレビューで確認してからダウンロードできます。</p>
   </header>
 
   <label class="field-label" for="text-input">テキスト</label>
@@ -178,9 +218,16 @@
 
   <div class="actions">
     <button type="button" class="primary" id="create-btn" disabled>PDFを作成してダウンロード</button>
+    <button type="button" class="secondary" id="preview-btn" aria-expanded="false" aria-controls="preview-section" disabled>プレビューを表示</button>
   </div>
   <p class="status" id="status" role="status" aria-live="polite"></p>
-  <p class="note">テキストはブラウザ内だけで処理し、外部への送信や保存は行いません。フォント（3〜8MB程度）は、PDFの作成時にCDNからダウンロードします。</p>
+  <p class="note">テキストはブラウザ内だけで処理し、外部への送信や保存は行いません。フォント（3〜8MB程度）はPDFの作成時やプレビュー時に、プレビュー用のライブラリ（2MB程度）はプレビュー時に、CDNからダウンロードします。</p>
+
+  <section class="settings-group" id="preview-section" hidden>
+    <h2>プレビュー</h2>
+    <p class="status" id="preview-status" role="status" aria-live="polite"></p>
+    <div class="preview-pages" id="preview-pages" tabindex="0" role="region" aria-label="PDFのプレビュー"></div>
+  </section>
 </div>
 
 <script src="../../assets/register-sw.js"></script>
@@ -198,9 +245,13 @@
   const pageNumberCheck = document.getElementById('page-number-check');
   const createBtn = document.getElementById('create-btn');
   const statusEl = document.getElementById('status');
+  const previewBtn = document.getElementById('preview-btn');
+  const previewSection = document.getElementById('preview-section');
+  const previewStatusEl = document.getElementById('preview-status');
+  const previewPagesEl = document.getElementById('preview-pages');
 
   // 1つ目のCDNから取得できない場合は次を試す。内容はどちらもintegrityで検証する。
-  const FONT_CDNS = ['https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/'];
+  const FILE_CDNS = ['https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/'];
 
   // いずれもSIL Open Font License。パスとintegrityは [標準, 太字] の順。
   const FONTS = [
@@ -241,6 +292,16 @@
     },
   ];
 
+  // プレビューの描画に使うPDF.js。初めてプレビューするときに読み込む。
+  const PDFJS_FILES = {
+    main: ['pdfjs-dist@6.5.438/legacy/build/pdf.min.mjs', 'sha384-8Nzt4NtLKsO5Ksqwrdc+JzLh0297H8590bi0lcBPKcMRxReio/DNZsRsiBMZydqe'],
+    worker: ['pdfjs-dist@6.5.438/legacy/build/pdf.worker.min.mjs', 'sha384-h2OX4gf3I6e1sZFfB/7wpAKzqaygzUba1e7GWT5x1gZqWrNDRIrSERQHlEFPSfu+'],
+  };
+  // 入力が止まってからプレビューを更新するまでの時間（ミリ秒）
+  const PREVIEW_DELAY = 800;
+  // プレビュー1ページあたりの最大画素数（メモリの使いすぎを防ぐ）
+  const PREVIEW_MAX_PIXELS = 4000000;
+
   // 縦向きのときの [幅, 高さ]（mm）
   const PAPERS = {
     a3: [297, 420],
@@ -268,41 +329,56 @@
     fontSelect.add(new Option(font.name, String(index)));
   });
 
+  let creating = false;
+
+  function showMessage(el, message, type) {
+    el.textContent = message;
+    el.className = 'status' + (type ? ' ' + type : '');
+  }
+
   function setStatus(message, type) {
-    statusEl.textContent = message;
-    statusEl.className = 'status' + (type ? ' ' + type : '');
+    showMessage(statusEl, message, type);
   }
 
-  function updateButton() {
-    createBtn.disabled = textInput.value.trim() === '';
+  function updateButtons() {
+    const empty = textInput.value.trim() === '';
+    createBtn.disabled = empty || creating;
+    // 表示中はいつでも閉じられるようにする
+    previewBtn.disabled = empty && previewSection.hidden;
   }
 
-  textInput.addEventListener('input', updateButton);
+  textInput.addEventListener('input', updateButtons);
   // 再読み込み時にブラウザが入力内容を復元した場合にも対応する
-  window.addEventListener('pageshow', updateButton);
+  window.addEventListener('pageshow', updateButtons);
 
   // 画面の描画を更新させるために処理を一旦譲る
   function yieldToBrowser() {
     return new Promise((resolve) => setTimeout(resolve, 0));
   }
 
-  async function fetchFont([path, integrity]) {
-    if (fontCache.has(path)) {
-      return fontCache.get(path);
-    }
-    for (const cdn of FONT_CDNS) {
+  async function fetchFromCdn([path, integrity], errorMessage) {
+    for (const cdn of FILE_CDNS) {
       try {
         const res = await fetch(cdn + path, { integrity, credentials: 'omit', referrerPolicy: 'no-referrer' });
         if (res.ok) {
-          const bytes = await res.arrayBuffer();
-          fontCache.set(path, bytes);
-          return bytes;
+          return await res.arrayBuffer();
         }
       } catch (err) {
         // 次のCDNを試す
       }
     }
-    throw new Error('フォントのダウンロードに失敗しました。ネットワーク接続を確認して、もう一度お試しください。');
+    throw new Error(errorMessage);
+  }
+
+  // プレビューとダウンロードで同時に使われても二重に取得しないよう、Promiseごと保持する
+  function fetchFont(file) {
+    const key = file[0];
+    if (!fontCache.has(key)) {
+      const promise = fetchFromCdn(file, 'フォントのダウンロードに失敗しました。ネットワーク接続を確認して、もう一度お試しください。');
+      fontCache.set(key, promise);
+      promise.catch(() => fontCache.delete(key));
+    }
+    return fontCache.get(key);
   }
 
   // fontkit 1.1.1 は、サブセットのグリフ位置（locaテーブル）を16bit形式で書き出す際に
@@ -447,12 +523,16 @@
     };
   }
 
-  async function buildPdf(sourceText, settings) {
+  // reportには進捗の文言を渡す。reportが例外を投げると、作成を中断する。
+  async function buildPdf(sourceText, settings, report) {
+    if (!window.PDFLib || !window.fontkit) {
+      throw new Error('PDF作成ライブラリを読み込めませんでした。ネットワーク接続を確認して、ページを再読み込みしてください。');
+    }
     const { size, lineAdvance, pageWidth, pageHeight, margin, columns, align } = settings;
 
-    setStatus('フォントを読み込んでいます…', 'info');
+    report('フォントを読み込んでいます…');
     const fontBytes = await fetchFont(settings.fontFile);
-    setStatus('PDFを作成しています…', 'info');
+    report('PDFを作成しています…');
     await yieldToBrowser();
 
     const pdfDoc = await PDFLib.PDFDocument.create();
@@ -471,7 +551,7 @@
 
     for (let p = 0; p < pageCount; p++) {
       if (p % 20 === 0) {
-        setStatus(`PDFを作成しています…（${p + 1}/${pageCount}ページ）`, 'info');
+        report(`PDFを作成しています…（${p + 1}/${pageCount}ページ）`);
         await yieldToBrowser();
       }
       const page = pdfDoc.addPage([pageWidth, pageHeight]);
@@ -504,31 +584,257 @@
     return { bytes: await pdfDoc.save(), pageCount, missing };
   }
 
+  function missingMessage(missing) {
+    if (missing.length === 0) {
+      return '';
+    }
+    const shown = missing.slice(0, 10).join(' ');
+    return `選択したフォントに無い ${missing.length} 種類の文字は「${MISSING_CHAR}」に置き換えました: ${shown}${missing.length > 10 ? ' ほか' : ''}`;
+  }
+
   createBtn.addEventListener('click', async () => {
-    createBtn.disabled = true;
+    creating = true;
+    updateButtons();
     try {
-      if (!window.PDFLib || !window.fontkit) {
-        throw new Error('PDF作成ライブラリを読み込めませんでした。ネットワーク接続を確認して、ページを再読み込みしてください。');
-      }
-      const { bytes, pageCount, missing } = await buildPdf(textInput.value, readSettings());
+      const { bytes, pageCount, missing } = await buildPdf(textInput.value, readSettings(), (message) => setStatus(message, 'info'));
       const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
       const link = document.createElement('a');
       link.download = `${Filename.timestamp()}.pdf`;
       link.href = url;
       link.click();
       URL.revokeObjectURL(url);
-
-      let message = `完了しました（${pageCount}ページ）。`;
-      if (missing.length > 0) {
-        const shown = missing.slice(0, 10).join(' ');
-        message += `選択したフォントに無い ${missing.length} 種類の文字は「${MISSING_CHAR}」に置き換えました: ${shown}${missing.length > 10 ? ' ほか' : ''}`;
-      }
-      setStatus(message, 'success');
+      setStatus(`完了しました（${pageCount}ページ）。${missingMessage(missing)}`, 'success');
     } catch (err) {
       setStatus(err.message || 'PDFの作成中にエラーが発生しました。', 'error');
     } finally {
-      updateButton();
+      creating = false;
+      updateButtons();
     }
+  });
+
+  // ---- プレビュー ----
+
+  let pdfjsPromise = null;
+  let previewTimer = 0;
+  // 更新のたびに増やし、古い更新処理を見分けて中断するために使う
+  let previewVersion = 0;
+  let previewDoc = null;
+  // 表示中の各ページ { el, number, visible, task }
+  let previewSlots = [];
+
+  async function loadPdfjs() {
+    const errorMessage = 'プレビュー用ライブラリのダウンロードに失敗しました。ネットワーク接続を確認して、もう一度お試しください。';
+    const [main, worker] = await Promise.all([
+      fetchFromCdn(PDFJS_FILES.main, errorMessage),
+      fetchFromCdn(PDFJS_FILES.worker, errorMessage),
+    ]);
+    // integrityで検証した内容だけを実行するため、CDNのURLを直接importせずBlob URLを経由する
+    const toUrl = (bytes) => URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' }));
+    const mainUrl = toUrl(main);
+    try {
+      const pdfjs = await import(mainUrl);
+      pdfjs.GlobalWorkerOptions.workerSrc = toUrl(worker);
+      return pdfjs;
+    } finally {
+      URL.revokeObjectURL(mainUrl);
+    }
+  }
+
+  function getPdfjs() {
+    if (!pdfjsPromise) {
+      pdfjsPromise = loadPdfjs();
+      pdfjsPromise.catch(() => { pdfjsPromise = null; });
+    }
+    return pdfjsPromise;
+  }
+
+  // ページ数が多くてもメモリを使いすぎないよう、表示範囲の近くにあるページだけを描画する
+  const pageObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const slot = previewSlots.find((s) => s.el === entry.target);
+      if (!slot) {
+        continue;
+      }
+      slot.visible = entry.isIntersecting;
+      if (slot.visible) {
+        renderSlot(slot);
+      } else {
+        clearSlot(slot);
+      }
+    }
+  }, { root: previewPagesEl, rootMargin: '50% 0px' });
+
+  function cancelRender(slot) {
+    if (slot.task) {
+      slot.task.cancel();
+      slot.task = null;
+    }
+  }
+
+  function clearSlot(slot) {
+    cancelRender(slot);
+    slot.el.replaceChildren();
+  }
+
+  async function renderSlot(slot) {
+    const doc = previewDoc;
+    cancelRender(slot);
+    try {
+      const page = await doc.getPage(slot.number);
+      if (doc !== previewDoc || !slot.visible) {
+        return;
+      }
+      const base = page.getViewport({ scale: 1 });
+      const scale = Math.min(
+        slot.el.clientWidth * (window.devicePixelRatio || 1) / base.width,
+        Math.sqrt(PREVIEW_MAX_PIXELS / (base.width * base.height)),
+      );
+      if (!(scale > 0)) {
+        return;
+      }
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+      canvas.setAttribute('role', 'img');
+      canvas.setAttribute('aria-label', `${slot.number}ページ目`);
+      cancelRender(slot);
+      const task = page.render({ canvas, viewport });
+      slot.task = task;
+      await task.promise;
+      if (slot.task === task) {
+        slot.task = null;
+        // 描画が終わってから差し替えることで、更新時のちらつきを防ぐ
+        slot.el.replaceChildren(canvas);
+      }
+    } catch (err) {
+      // 更新や画面外への移動による中断は問題ない
+      if (doc === previewDoc && err.name !== 'RenderingCancelledException') {
+        showMessage(previewStatusEl, `${slot.number}ページ目を表示できませんでした。`, 'error');
+      }
+    }
+  }
+
+  function showDocument(doc, pageCount, settings) {
+    const oldDoc = previewDoc;
+    previewSlots.forEach(cancelRender);
+    previewDoc = doc;
+    // スクロール位置を保つため、ページの要素は使い回す
+    for (const slot of previewSlots.splice(pageCount)) {
+      pageObserver.unobserve(slot.el);
+      slot.el.remove();
+    }
+    previewSlots.forEach((slot) => {
+      slot.el.style.aspectRatio = `${settings.pageWidth} / ${settings.pageHeight}`;
+      if (slot.visible) {
+        renderSlot(slot);
+      }
+    });
+    while (previewSlots.length < pageCount) {
+      const el = document.createElement('div');
+      el.className = 'preview-page';
+      el.style.aspectRatio = `${settings.pageWidth} / ${settings.pageHeight}`;
+      previewSlots.push({ el, number: previewSlots.length + 1, visible: false, task: null });
+      previewPagesEl.append(el);
+      pageObserver.observe(el);
+    }
+    if (oldDoc) {
+      oldDoc.loadingTask.destroy();
+    }
+  }
+
+  function clearPreview() {
+    for (const slot of previewSlots) {
+      pageObserver.unobserve(slot.el);
+      cancelRender(slot);
+    }
+    previewSlots = [];
+    previewPagesEl.replaceChildren();
+    previewPagesEl.classList.remove('stale');
+    if (previewDoc) {
+      previewDoc.loadingTask.destroy();
+      previewDoc = null;
+    }
+  }
+
+  async function updatePreview() {
+    clearTimeout(previewTimer);
+    const version = ++previewVersion;
+    const report = (message) => {
+      if (version !== previewVersion) {
+        throw new Error('中断');
+      }
+      showMessage(previewStatusEl, message, 'info');
+    };
+    if (textInput.value.trim() === '') {
+      clearPreview();
+      report('テキストを入力すると、プレビューを表示します。');
+      return;
+    }
+    try {
+      const settings = readSettings();
+      const pdfjsLoading = getPdfjs();
+      // 先にPDFの作成が失敗しても、未処理のエラーにならないようにする
+      pdfjsLoading.catch(() => {});
+      const { bytes, pageCount, missing } = await buildPdf(textInput.value, settings, report);
+      report('プレビューを表示しています…');
+      const pdfjs = await pdfjsLoading;
+      report('プレビューを表示しています…');
+      const doc = await pdfjs.getDocument({ data: bytes }).promise;
+      if (version !== previewVersion) {
+        doc.loadingTask.destroy();
+        return;
+      }
+      showDocument(doc, pageCount, settings);
+      previewPagesEl.classList.remove('stale');
+      showMessage(previewStatusEl, `全${pageCount}ページ。${missingMessage(missing)}`, 'info');
+    } catch (err) {
+      if (version === previewVersion) {
+        showMessage(previewStatusEl, err.message || 'プレビューの作成中にエラーが発生しました。', 'error');
+      }
+    }
+  }
+
+  // プレビューの表示中は、入力や設定の変更に合わせて自動で更新する
+  function schedulePreview() {
+    if (previewSection.hidden) {
+      return;
+    }
+    // 作成中の古いプレビューを中断する
+    previewVersion++;
+    previewPagesEl.classList.add('stale');
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(updatePreview, PREVIEW_DELAY);
+  }
+
+  [
+    textInput, fontSelect, sizeInput, lineHeightSelect, boldCheck, paperSelect,
+    orientationSelect, marginSelect, columnsSelect, alignSelect, pageNumberCheck,
+  ].forEach((el) => el.addEventListener('input', schedulePreview));
+
+  previewBtn.addEventListener('click', () => {
+    const show = previewSection.hidden;
+    previewSection.hidden = !show;
+    previewBtn.textContent = show ? 'プレビューを閉じる' : 'プレビューを表示';
+    previewBtn.setAttribute('aria-expanded', String(show));
+    if (show) {
+      updatePreview();
+      previewSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else {
+      previewVersion++;
+      clearTimeout(previewTimer);
+      clearPreview();
+    }
+    updateButtons();
+  });
+
+  // 画面幅が変わったら、表示中のページを新しい幅に合わせて描画し直す
+  let resizeTimer = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      previewSlots.filter((slot) => slot.visible).forEach(renderSlot);
+    }, 200);
   });
 </script>
 </body>
